@@ -1,0 +1,52 @@
+name: Android APK
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci
+      - name: Release signing (from repository secrets; skipped if not set -> debug key)
+        env:
+          KEYSTORE_B64: ${{ secrets.PARHAI_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.PARHAI_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PARHAI_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PARHAI_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            mkdir -p ~/.gradle
+            {
+              echo "PARHAI_STORE_FILE=$RUNNER_TEMP/upload.jks"
+              echo "PARHAI_STORE_PASSWORD=$STORE_PASSWORD"
+              echo "PARHAI_KEY_ALIAS=$KEY_ALIAS"
+              echo "PARHAI_KEY_PASSWORD=$KEY_PASSWORD"
+            } >> ~/.gradle/gradle.properties
+            echo "Release keystore configured"
+          else
+            echo "No keystore secret: APK will be debug-signed"
+          fi
+      - run: ./scripts/build-apk.sh
+      - name: Signing certificate
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/apksigner verify --print-certs dist/*.apk | grep -E "SHA-256|DN" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parhai-ai-apk
+          path: app/dist/*.apk
+      - name: Attach to GitHub Release (tag builds)
+        if: startsWith(github.ref, 'refs/tags/')
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release upload "${GITHUB_REF_NAME}" dist/*.apk --clobber || gh release create "${GITHUB_REF_NAME}" dist/*.apk --title "Parhai AI ${GITHUB_REF_NAME}" --notes "Automated build"

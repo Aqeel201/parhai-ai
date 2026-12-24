@@ -1,0 +1,166 @@
+// 07 AI answer (steps, EN / Urdu toggle)
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import * as Speech from 'expo-speech';
+import { Screen, useBottomInset } from '@/components/Screen';
+import { T } from '@/components/T';
+import { Icon } from '@/components/Icon';
+import { Btn, Card, Grad, IconBtn, Row, Cap, Badge } from '@/components/ui';
+import { C, F } from '@/theme';
+import { api, ApiError } from '@/api/client';
+import type { Answer } from '@/data/types';
+import { useSession } from '@/store/session';
+import { pendingScan } from '@/utils';
+
+export default function AnswerScreen() {
+  const p = useLocalSearchParams<{ id?: string; q?: string; scan?: string; type?: string }>();
+  const s = useSession();
+  const bottom = useBottomInset();
+  const [ans, setAns] = useState<Answer | null>(p.id ? s.getAnswer(p.id) ?? null : null);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState('');
+  const [lang, setLang] = useState<'en' | 'ur'>(s.prefs.lang === 'ur' ? 'ur' : 'en');
+  const [typed, setTyped] = useState('');
+  const [follow, setFollow] = useState('');
+  const [speaking, setSpeaking] = useState(false);
+
+  const run = async (input: { text?: string; imageBase64?: string }) => {
+    if (!s.consumeQuestion()) { router.replace('/paywall'); return; }
+    setLoading(true); setErr('');
+    try {
+      const a = await api.ask({ ...input, lang: s.prefs.lang });
+      setAns(a); s.addHistory(a);
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : 'Could not get an answer. Check your internet and try again.');
+    } finally { setLoading(false); }
+  };
+  useEffect(() => {
+    if (ans) return;
+    if (p.q) run({ text: p.q });
+    else if (p.scan) { const b = pendingScan.base64; pendingScan.base64 = undefined; run(b ? { imageBase64: b } : { text: 'Differentiate y = x² sin x' }); }
+    return () => { Speech.stop(); };
+  }, []);
+
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/home'));
+  const steps = ans ? (lang === 'ur' && ans.stepsUr ? ans.stepsUr : ans.steps) : [];
+  const final = ans ? (lang === 'ur' && ans.answerUr ? ans.answerUr : ans.answer) : '';
+  const check = ans ? (lang === 'ur' && ans.checkUr ? ans.checkUr : ans.check) : '';
+  const saved = ans ? s.saved.includes(ans.id) : false;
+  const speak = () => {
+    if (!ans) return;
+    if (speaking) { Speech.stop(); setSpeaking(false); return; }
+    const text = [ans.question, ...ans.steps.map((x, i) => `Step ${i + 1}. ${x.title}. ${x.math || x.text || ''}`), `Answer: ${ans.answer}`].join('. ');
+    setSpeaking(true);
+    Speech.speak(text.replace(/′/g, ' prime ').replace(/²/g, ' squared '), { language: 'en-US', rate: 0.95, onDone: () => setSpeaking(false), onStopped: () => setSpeaking(false), onError: () => setSpeaking(false) });
+  };
+  const sendFollow = () => { if (follow.trim()) { router.push({ pathname: '/chat', params: { first: follow.trim(), topic: ans?.tags[1] ? `${ans.topic} · ${ans.tags[1].split(' · ')[0]}` : ans?.topic } }); setFollow(''); } };
+
+  return (
+    <Screen>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 6, paddingBottom: 8 }}>
+        <IconBtn name="back" onPress={back} testID="answer-back" />
+        <T w={700} s={17}>Solution</T>
+        <IconBtn name="bookmark" size={20} color={saved ? C.p : C.ink} onPress={() => ans && s.toggleSave(ans.id)} />
+      </View>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 110 + bottom }} keyboardShouldPersistTaps="handled">
+        {!ans && !loading && p.type && (
+          <Card style={{ borderRadius: 20 }}>
+            <T w={700} s={17}>Type your question</T>
+            <TextInput testID="type-question" value={typed} onChangeText={setTyped} multiline placeholder="e.g. Differentiate y = x² sin x" placeholderTextColor={C.slate3}
+              style={{ marginTop: 10, minHeight: 90, borderRadius: 14, backgroundColor: C.bg, padding: 12, fontFamily: F[400], fontSize: 15, color: C.ink, textAlignVertical: 'top', outlineStyle: 'none' } as any} />
+            <Btn title="Get answer" style={{ marginTop: 12 }} onPress={() => typed.trim() && run({ text: typed.trim() })} />
+          </Card>
+        )}
+        {loading && (
+          <Card style={{ alignItems: 'center', paddingVertical: 40, borderRadius: 20 }}>
+            <ActivityIndicator color={C.p} size="large" />
+            <T w={700} s={16} style={{ marginTop: 14 }}>Reading your question…</T>
+            <T s={13} c={C.slate} style={{ marginTop: 4 }}>Solving it step by step</T>
+          </Card>
+        )}
+        {err ? (
+          <Card style={{ borderRadius: 20 }}>
+            <T w={700} c={C.coral}>{err}</T>
+            <Btn kind="soft" title="Go back" style={{ marginTop: 12 }} onPress={back} />
+          </Card>
+        ) : null}
+        {ans && !loading && (
+          <>
+            <Card style={{ padding: 12, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View style={{ width: 54, height: 44, borderRadius: 10, backgroundColor: '#FBFAF6', borderWidth: 1, borderColor: C.line, padding: 4, overflow: 'hidden' }}>
+                <T s={7} lh={10} c="#555" style={{ fontFamily: F.math }}>{ans.question}</T>
+              </View>
+              <View style={{ flex: 1 }}>
+                <T w={700} s={16} math numberOfLines={2}>{ans.question}</T>
+                <Row gap={8} style={{ marginTop: 4, flexWrap: 'wrap' }}>
+                  <Badge label={ans.tags[0] ?? ans.topic} bg={C.p50} fg={C.p} />
+                  {ans.tags[1] ? <Badge label={ans.tags[1]} bg={C.bg} fg={C.slate} /> : null}
+                </Row>
+              </View>
+            </Card>
+            <Row between style={{ marginTop: 14, marginBottom: 10 }}>
+              <Row gap={8}><Icon name="spark" size={20} color={C.p} /><T w={700} s={17}>Step by step</T></Row>
+              <View style={{ flexDirection: 'row', backgroundColor: '#fff', borderRadius: 10, padding: 3, boxShadow: '0px 2px 10px rgba(15,42,34,0.06)' }}>
+                <Pressable testID="lang-en" onPress={() => setLang('en')} style={{ paddingVertical: 4, paddingHorizontal: 10, borderRadius: 8, backgroundColor: lang === 'en' ? C.p : 'transparent' }}><T w={700} s={12} lh={16} c={lang === 'en' ? '#fff' : C.slate}>EN</T></Pressable>
+                <Pressable testID="lang-ur" onPress={() => setLang('ur')} style={{ paddingHorizontal: 10, borderRadius: 8, backgroundColor: lang === 'ur' ? C.p : 'transparent', justifyContent: 'center' }}><T urdu w={700} s={13} lh={22} c={lang === 'ur' ? '#fff' : C.slate}>اردو</T></Pressable>
+              </View>
+            </Row>
+            <Card style={{ borderRadius: 20, paddingTop: 16, paddingHorizontal: 16, paddingBottom: 6 }}>
+              {steps.map((st, k) => (
+                <View key={k} style={{ flexDirection: 'row', gap: 12 }}>
+                  <View style={{ alignItems: 'center' }}>
+                    <View style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: C.p50, alignItems: 'center', justifyContent: 'center' }}><T w={800} s={14} c={C.p}>{k + 1}</T></View>
+                    <View style={{ flex: 1, width: 2, backgroundColor: C.p100, marginVertical: 4 }} />
+                  </View>
+                  <View style={{ flex: 1, paddingBottom: 12 }}>
+                    <T w={700} s={14} urdu={lang === 'ur'} lh={lang === 'ur' ? 26 : 20}>{st.title}</T>
+                    {st.math ? <T math s={16} c={C.ink7} lh={24} style={{ marginTop: 3 }}>{st.math}</T> : null}
+                    {st.text ? <T s={14} c={C.ink7} urdu={lang === 'ur'} style={{ marginTop: 3 }}>{st.text}</T> : null}
+                  </View>
+                </View>
+              ))}
+              <View style={{ marginTop: 2, marginBottom: 10, marginLeft: 40, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, backgroundColor: C.mint50, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Icon name="check" size={20} sw={3} color={C.mint} />
+                <View style={{ flex: 1 }}><Cap c={C.mint}>Answer</Cap><T w={700} s={16} math>{final}</T></View>
+              </View>
+            </Card>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+              <Action icon="spark" color={C.p} label="Explain simpler" onPress={() => router.push({ pathname: '/chat', params: { first: 'Explain this more simply please', topic: ans.topic } })} />
+              <Action icon="volume" color={C.sky} label={speaking ? 'Stop' : 'Read aloud'} onPress={speak} />
+              <Action icon="target" color={C.mint} label="Practise similar" onPress={() => router.push({ pathname: '/quiz', params: { topic: ans.subject === 'biology' ? 'mdcat-biology' : ans.subject === 'physics' ? 'ecat-physics' : 'mdcat-chemistry' } })} />
+            </View>
+            {check ? (
+              <View style={{ marginTop: 12, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.p300, backgroundColor: C.p50, paddingVertical: 12, paddingHorizontal: 14, flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+                <Icon name="bulb" size={20} color={C.p} />
+                <T s={13} style={{ flex: 1 }} urdu={lang === 'ur'}>{lang === 'ur' ? check : <><T s={13} w={700}>Check it yourself:</T> {check}</>}</T>
+              </View>
+            ) : null}
+            {ans.provider === 'mock' || !ans.provider ? <T s={11} c={C.slate3} center style={{ marginTop: 10 }}>AI can make mistakes. Check important answers with your book or teacher.</T> : null}
+          </>
+        )}
+      </ScrollView>
+      {ans && !loading && (
+        <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#fff', paddingTop: 12, paddingHorizontal: 16, paddingBottom: 34 + bottom * 0.5, borderTopWidth: 1, borderTopColor: C.line }}>
+          <View style={{ height: 48, borderRadius: 16, backgroundColor: C.bg, flexDirection: 'row', alignItems: 'center', paddingLeft: 16, paddingRight: 6, gap: 10 }}>
+            <Icon name="spark" size={19} color={C.p} />
+            <TextInput testID="followup" value={follow} onChangeText={setFollow} onSubmitEditing={sendFollow} placeholder="Follow-up… e.g. why two terms?" placeholderTextColor={C.slate}
+              style={{ flex: 1, fontFamily: F[400], fontSize: 14, color: C.ink, paddingVertical: 0, outlineStyle: 'none' } as any} />
+            <Pressable testID="followup-send" onPress={follow.trim() ? sendFollow : () => router.push({ pathname: '/chat', params: { topic: ans.topic } })}>
+              <Grad style={{ width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' }}><Icon name="send" size={17} color="#fff" /></Grad>
+            </Pressable>
+          </View>
+        </View>
+      )}
+    </Screen>
+  );
+}
+
+function Action({ icon, color, label, onPress }: { icon: 'spark' | 'volume' | 'target'; color: string; label: string; onPress: () => void }) {
+  return (
+    <Card onPress={onPress} style={{ flex: 1, paddingVertical: 10, paddingHorizontal: 6, alignItems: 'center', borderRadius: 14 }}>
+      <Icon name={icon} size={22} color={color} />
+      <T w={700} s={12} style={{ marginTop: 3 }}>{label}</T>
+    </Card>
+  );
+}
