@@ -6,7 +6,7 @@ export type Answer = {
   id: string; question: string; topic: string; tags: string[]; subject: string;
   steps: Step[]; answer: string; check?: string;
   stepsUr?: Step[]; answerUr?: string; checkUr?: string;
-  provider?: string; createdAt?: string; sampleOf?: string;
+  provider?: string; model?: string; ai?: boolean; createdAt?: string; sampleOf?: string;
 };
 export type RecentItem = { id: string; title: string; meta: string; subject: string; math?: boolean; answerId: string };
 export type QuizQuestion = { id: string; q: string; options: string[]; correct: number; explain: string; explainUr?: string; tag: string; subject?: string; topic?: string };

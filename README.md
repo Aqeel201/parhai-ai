@@ -6,7 +6,7 @@
 
 **Parhai AI** is an AI study helper for students **aged 18+ in Pakistan** preparing for **MDCAT, ECAT, NUST NET, NTS**, university **BS** courses and **CSS / PPSC**. Snap or type a question and get a clear, step-by-step explanation in **English, Urdu or Roman Urdu**, then practise with MCQs, mock tests and flashcards and track your streak with friends in a study group.
 
-> **Status: v0.2.0 — offline study app.** Everything is saved on the phone (profile, history, streak, quiz scores, flashcard progress). It ships with **164 original MCQs** (English + Urdu explanations), **7 flashcard decks** with spaced repetition and **24 worked examples** for the offline answer/chat demo. AI answers are still in offline demo mode (closest worked example) until a backend is deployed; no payments are live.
+> **Status: v0.3.0 — AI answers are LIVE.** Type or snap a question and get a real step-by-step answer from **Cloudflare Workers AI** (Gemma 4 vision model, Mistral Small backup) through our free Cloudflare Worker API: `https://parhai-ai-api.parhai-ai.workers.dev`. Answers are labelled **"AI answer – check it yourself"**. 5 free questions a day (resets at midnight PKT). Offline, the app still works with its saved content: **164 original MCQs**, **7 flashcard decks** with spaced repetition and **24 worked examples** (shown as clearly-labelled samples). No payments are live.
 
 **Download APK (always the newest):** [ParhaiAI.apk](https://github.com/Aqeel201/parhai-ai/releases/latest/download/ParhaiAI.apk) · all builds on [Releases](https://github.com/Aqeel201/parhai-ai/releases) (Android 7+).
 
@@ -80,8 +80,16 @@ Original design files: [`docs/screenshots/design/`](docs/screenshots/design).
 - [x] Polish: haptics, empty states, pull-to-refresh (Home, Practice, Progress, History), light-only theme with Android force-dark disabled, Urdu right-to-left steps, About screen (version + website)
 - [x] App unit tests (vitest): counter reset at PKT midnight, streaks, SRS, quiz scoring, content checks, crop maths, answer matching
 
+### Done in v0.3.0
+- [x] **Live AI answers** from a Cloudflare Worker (`server-worker/`) using **Workers AI** free tier (10,000 Neurons/day, no card): text **and photo** questions, model `@cf/google/gemma-4-26b-a4b-it` with `@cf/mistralai/mistral-small-3.1-24b-instruct` as backup
+- [x] Tutor prompt: step by step, Pakistani syllabus (MDCAT / ECAT / NET / BS / CSS), English + Urdu steps, final answer last with a self-check, refuses unsafe requests and cheating during a live exam
+- [x] Names, phones, emails and CNIC numbers stripped before the AI call; Cloudflare does not keep prompts or train on them
+- [x] Server quota: **5 free questions/day per account** (per device when signed out), 6/minute rate limit, a global daily cap that keeps us inside the free tier; on any AI error the server answers with the offline sample (and does not count it)
+- [x] Accounts on Cloudflare **D1** (PBKDF2 password hashes, HS256 JWT, 18+ check)
+- [x] App labels live answers **"AI answer – check it yourself"**; offline / busy answers are labelled as saved samples
+- [x] Worker tests (vitest, 16) in CI next to app (40) and server (26) tests
+
 ### To do (roadmap)
-- [ ] Live AI answers: free Gemini key + deployed backend, then set `EXPO_PUBLIC_API_URL` (free hosts tried so far need a card)
 - [ ] Real Google sign-in (button currently signs in with email flow)
 - [ ] Voice questions (mic button shows "coming soon")
 - [ ] Server-side quota per user and history sync across phones
@@ -99,7 +107,7 @@ Original design files: [`docs/screenshots/design/`](docs/screenshots/design).
 | Mobile app | Expo SDK 58, React Native 0.88, TypeScript, **expo-router** (file-based navigation, custom bottom tab bar) |
 | UI | Design tokens from the Parhai AI design pack, `expo-linear-gradient`, `react-native-svg` icons, **Inter** + **Noto Nastaliq Urdu** (`@expo-google-fonts`) |
 | Device | `expo-camera`, `expo-image-picker`, `expo-image-manipulator` (crop), `expo-haptics`, `expo-speech`, AsyncStorage |
-| Backend | Node 20+, Express 5, JWT (`jsonwebtoken`), `bcryptjs`, `express-rate-limit`; JSON-file store by default, MongoDB optional |
+| Backend | **Cloudflare Worker** (plain fetch handler, D1, Workers AI binding) — live; Node 20+, Express 5, JWT (`jsonwebtoken`), `bcryptjs`, `express-rate-limit`; JSON-file store by default, MongoDB optional |
 | AI | Provider interface: `mock` (default), **Google Gemini** free tier (`gemini-2.5-flash-lite`, text + image), **Groq** (Llama 3.3 / Llama 4 Scout vision), **Cloudflare Workers AI** |
 | Tests / CI | vitest (app logic) + vitest/supertest (server), `tsc --noEmit` (app), GitHub Actions (CI + APK build) |
 
@@ -117,7 +125,9 @@ parhai-ai/
 │   ├── src/api/client.ts   API client (server when EXPO_PUBLIC_API_URL is set, else mocks)
 │   ├── plugins/            release signing config plugin
 │   └── scripts/build-apk.sh
-├── server/                 Express API
+├── server-worker/          Cloudflare Worker API (live backend): src/app.js routes, src/ai.js Workers AI,
+│                           src/store.js D1, src/crypto.js JWT + PBKDF2, schema.sql, wrangler.toml
+├── server/                 Express API (self-host option; shares prompt, redaction and content with the worker)
 │   ├── src/app.js          routes
 │   ├── src/providers/      mock | gemini | groq | cloudflare
 │   ├── src/redact.js       strips names / phones / emails / CNIC before AI calls
@@ -150,7 +160,24 @@ cd app
 
 Release signing reads Gradle properties `PARHAI_STORE_FILE`, `PARHAI_STORE_PASSWORD`, `PARHAI_KEY_ALIAS`, `PARHAI_KEY_PASSWORD` (put them in `~/.gradle/gradle.properties`). Without them the APK is signed with the debug key. In GitHub Actions the **Android APK** workflow reads the repository secrets `PARHAI_KEYSTORE_B64`, `PARHAI_STORE_PASSWORD`, `PARHAI_KEY_ALIAS`, `PARHAI_KEY_PASSWORD`. The keystore itself is never committed.
 
-## Run the server
+## Live backend: Cloudflare Worker (`server-worker/`)
+
+Free Cloudflare account, no card. Workers free plan (100,000 requests/day) + Workers AI free allocation (10,000 Neurons/day; one answer is roughly 20–50 Neurons) + D1 free tier.
+
+```bash
+cd server-worker
+npm install
+npm test                                  # 16 tests, no Cloudflare needed
+export CLOUDFLARE_API_TOKEN=...           # token with Workers Scripts/AI/D1 edit
+npx wrangler d1 create parhai-ai-db       # once; put the id in wrangler.toml
+npm run db:init                           # creates tables (schema.sql)
+npx wrangler secret put JWT_SECRET        # once
+npx wrangler deploy                       # -> https://parhai-ai-api.parhai-ai.workers.dev
+```
+
+Settings in `wrangler.toml` `[vars]`: `AI_MODEL`, `DAILY_FREE` (5), `GLOBAL_DAILY_CAP` (200 AI answers/day across all users, keeps us in the free Neurons), `PER_MINUTE` (6). Same endpoints as the Express server below. The APK workflow builds the app with `EXPO_PUBLIC_API_URL` set to this URL (override with the repo variable `PARHAI_API_URL`).
+
+## Run the server (Express, self-host option)
 
 ```bash
 cd server
@@ -195,9 +222,10 @@ No secrets are committed — only `.env.example`.
 
 ## 18+ and AI privacy notes
 
+- **AI provider:** Cloudflare Workers AI. Cloudflare's [data usage page](https://developers.cloudflare.com/workers-ai/platform/data-usage/) says it does not retain inputs/outputs after the request and does not train models on them. Gemma 4 runs under the Gemma terms; Mistral Small under Apache 2.0.
 - **18+ only.** Parhai AI uses free AI tiers whose terms do not allow services directed at, or likely to be used by, people under 18. Sign-up asks for **date of birth** and an explicit **"I confirm I am 18 or older"**; the server rejects anyone under 18 (HTTP 403). The Play listing should target 18+ with minor access restricted.
 - **What is sent to the AI:** only the question text or the photo of the question. Before any provider call the server **removes names, phone numbers, emails and CNIC numbers** (`server/src/redact.js`).
-- **Free tier notice:** on free tiers (e.g. Gemini API free tier) the provider may use prompts and answers to improve its products, and humans may review them. The chat screen shows this notice and asks students not to share personal details.
+- **Free tier notice (other providers):** if the self-hosted server is switched to the Gemini API free tier, Google may use prompts to improve its products and humans may review them. Students are asked not to share personal details either way.
 - **Study groups** share only first name, XP and streak — never questions or chats.
 - **AI can be wrong.** Answers show a "check it yourself" line; students should verify important answers with their books or teachers.
 - **On the phone:** history, scores, streak and flashcard progress are stored only on the device (AsyncStorage); "Clear history" and "Reset study progress" remove them.
@@ -208,9 +236,10 @@ No secrets are committed — only `.env.example`.
 ## Roadmap
 
 1. ~~**v0.2** — local persistence, MCQ bank, spaced repetition, real crop, daily counter.~~ ✅
-2. **v0.3** — free Gemini key + deployed API (live answers), server quota and history sync, study groups with invite codes.
-3. **v0.4** — voice questions, push reminders, Google sign-in.
-4. **v1.0** — Play Store launch in Pakistan (18+), Play Billing for Pro (Rs 299/mo, Rs 2,499/yr, fair use).
+2. ~~**v0.3** — live AI answers on Cloudflare Workers AI, server quota.~~ ✅
+3. **v0.3.x** — history sync across phones, study groups with invite codes.
+4. **v0.4** — voice questions, push reminders, Google sign-in.
+5. **v1.0** — Play Store launch in Pakistan (18+), Play Billing for Pro (Rs 299/mo, Rs 2,499/yr, fair use).
 
 ---
 

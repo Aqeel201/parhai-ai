@@ -48,3 +48,10 @@ describe('redact', () => {
   });
   it('keeps maths intact', () => { expect(redact('Differentiate y = x² sin x')).toBe('Differentiate y = x² sin x'); });
 });
+
+describe('parseAnswer repairs', () => {
+  it('fixes a missing closing quote from the model', () => {
+    const a = parseAnswer('{"question":"q","steps":[{"title":"t","text":"x"}],"answer":"I can\'t help with that","checkUr":"N/A}');
+    expect(a.answer).toBe("I can't help with that");
+  });
+});

@@ -64,7 +64,7 @@ export const api = {
   subjects: (): Promise<Subject[]> => withFallback(() => call<{ subjects: Subject[] }>('/api/subjects').then((r) => r.subjects), () => mock.subjects),
   async ask(input: { text?: string; imageBase64?: string; lang?: Lang; subject?: string }): Promise<Answer> {
     return withFallback(
-      () => call<{ answer: Answer }>('/api/ask', { method: 'POST', body: JSON.stringify(input) }, 45000).then((r) => r.answer),
+      () => call<{ answer: Answer }>('/api/ask', { method: 'POST', body: JSON.stringify(input) }, 60000).then((r) => r.answer),
       () => {
         if (input.text) return mock.mockAnswerFor(input.text);
         // Offline mode cannot read photos: show a worked example and say so.

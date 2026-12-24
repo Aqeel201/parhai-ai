@@ -14,6 +14,8 @@ import { useSession } from '@/store/session';
 import { pendingScan } from '@/utils';
 import { haptic } from '@/haptics';
 import { bankBySubject } from '@/data/bank';
+import { isMockMode } from '@/api/client';
+import { answerSource, AI_LABEL } from '@/logic/label';
 
 export default function AnswerScreen() {
   const p = useLocalSearchParams<{ id?: string; q?: string; scan?: string; type?: string }>();
@@ -36,6 +38,7 @@ export default function AnswerScreen() {
       const full = { ...a, createdAt: a.createdAt ?? new Date().toISOString() };
       setAns(full); s.addHistory(full); haptic.success();
     } catch (e) {
+      if (e instanceof ApiError && e.status === 429 && /free questions/.test(e.message)) { router.replace({ pathname: '/paywall', params: { limit: '1' } }); return; }
       setErr(e instanceof ApiError ? e.message : 'Could not get an answer. Check your internet and try again.');
     } finally { setLoading(false); }
   };
@@ -111,7 +114,19 @@ export default function AnswerScreen() {
             {ans.sampleOf ? (
               <View testID="answer-sample-note" style={{ marginTop: 10, borderRadius: 14, backgroundColor: C.gold50, paddingVertical: 10, paddingHorizontal: 12, flexDirection: 'row', gap: 8, alignItems: 'center' }}>
                 <Icon name="info" size={18} color={C.amberDark} />
-                <T s={12} c={C.ink7} style={{ flex: 1 }}>Offline demo: showing the closest worked example — “{ans.sampleOf}”. Live AI answers need the Parhai AI server.</T>
+                <T s={12} c={C.ink7} style={{ flex: 1 }}>Offline: showing the closest worked example — “{ans.sampleOf}”. Connect to the internet for a live AI answer.</T>
+              </View>
+            ) : null}
+            {!ans.sampleOf && answerSource(ans, isMockMode()) === 'ai' ? (
+              <View testID="answer-ai-label" style={{ marginTop: 10, alignSelf: 'flex-start', borderRadius: 12, backgroundColor: C.p50, paddingVertical: 6, paddingHorizontal: 10, flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                <Icon name="spark" size={15} color={C.p} />
+                <T w={700} s={12} c={C.p}>{AI_LABEL}</T>
+              </View>
+            ) : null}
+            {!ans.sampleOf && answerSource(ans, isMockMode()) === 'sample' ? (
+              <View testID="answer-sample-note" style={{ marginTop: 10, borderRadius: 14, backgroundColor: C.gold50, paddingVertical: 10, paddingHorizontal: 12, flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                <Icon name="info" size={18} color={C.amberDark} />
+                <T s={12} c={C.ink7} style={{ flex: 1 }}>Sample answer: live AI could not be reached (offline or busy), so this is the closest worked example saved on your phone.</T>
               </View>
             ) : null}
             <Row between style={{ marginTop: 14, marginBottom: 10 }}>
@@ -151,7 +166,7 @@ export default function AnswerScreen() {
                 <T s={13} style={{ flex: 1 }} urdu={lang === 'ur'}>{lang === 'ur' ? check : <><T s={13} w={700}>Check it yourself:</T> {check}</>}</T>
               </View>
             ) : null}
-            {ans.provider === 'mock' || !ans.provider ? <T s={11} c={C.slate3} center style={{ marginTop: 10 }}>AI can make mistakes. Check important answers with your book or teacher.</T> : null}
+            <T s={11} c={C.slate3} center style={{ marginTop: 10 }}>AI can make mistakes. Check important answers with your book or teacher.</T>
           </>
         )}
       </ScrollView>

@@ -1,0 +1,24 @@
+name = "parhai-ai-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+account_id = "d30ff809dc9f54828ce141eb6351dab3"
+
+[ai]
+binding = "AI"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "parhai-ai-db"
+database_id = "d45ec298-9cb6-4196-8cd9-706ab2a7ebf8"
+
+[vars]
+AI_MODEL = "@cf/google/gemma-4-26b-a4b-it"
+DAILY_FREE = "5"
+GLOBAL_DAILY_CAP = "200"
+PER_MINUTE = "6"
+
+[observability]
+enabled = true
+
+# JWT_SECRET is a Worker secret: `wrangler secret put JWT_SECRET` (never commit it).

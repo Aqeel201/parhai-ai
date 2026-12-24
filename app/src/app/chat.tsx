@@ -36,7 +36,7 @@ export default function Chat() {
     else if (!isMockMode()) {
       try {
         const a = await api.ask({ text: q });
-        out = { id: 'a' + Date.now(), from: 'ai', text: `${a.steps.map((s, i) => `${i + 1}. ${s.title}${s.math ? ': ' + s.math : s.text ? ': ' + s.text : ''}`).join('\n')}\n**Answer:** ${a.answer}` };
+        out = { id: 'a' + Date.now(), from: 'ai', text: `${a.steps.map((s, i) => `${i + 1}. ${s.title}${s.math ? ': ' + s.math : s.text ? ': ' + s.text : ''}`).join('\n')}\n**Answer:** ${a.answer}${a.ai ? '\n\nAI answer – check it yourself' : ''}` };
       } catch { out = { id: 'a' + Date.now(), from: 'ai', text: chatReplies.default }; }
     } else {
       const m = mockChatReply(q, urdu);

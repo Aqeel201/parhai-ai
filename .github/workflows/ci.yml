@@ -13,6 +13,15 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: server/package-lock.json }
       - run: npm ci
       - run: npm test
+  worker:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: server-worker } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: server-worker/package-lock.json }
+      - run: npm ci
+      - run: npm test
   app:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: app } }

@@ -42,7 +42,7 @@ export default function About() {
         <Card style={{ borderRadius: 18, gap: 8 }}>
           <Line text={`${counts.mcqs} practice MCQs, ${counts.decks} flashcard decks (${counts.cards} cards), ${counts.solutions} worked examples — all offline.`} />
           <Line text="Your profile, history, streak, scores and flashcard progress are stored only on this phone." />
-          <Line text={isMockMode() ? 'AI answers are in offline demo mode: you get the closest worked example, not a live AI answer.' : 'AI answers come from the Parhai AI server.'} />
+          <Line text={isMockMode() ? 'AI answers are in offline demo mode: you get the closest worked example, not a live AI answer.' : 'AI answers are live: Cloudflare Workers AI via the Parhai AI server. Offline, you get a saved worked example. AI can make mistakes, so check important answers.'} />
           <Line text="For students aged 18 and over. AI can make mistakes; check important answers with your book or teacher." />
         </Card>
         <T s={11} c={C.slate3} center style={{ marginTop: 18 }}>Made in Skardu, Gilgit-Baltistan 🇵🇰</T>

@@ -9,8 +9,9 @@ import { C } from '@/theme';
 const POINTS = [
   ['18+ only', 'Parhai AI is for students aged 18 and over. We ask for your date of birth at sign-up and may ask again.'],
   ['What goes to the AI', 'Only your question text or the cropped photo of the question. We remove names, phone numbers, emails and CNIC numbers before sending.'],
-  ['Free AI tier', 'Answers come from a free AI service (Google Gemini free tier). On free tiers, the provider may use prompts to improve its models and people may review them. Do not share personal details in questions or chats.'],
-  ['Your data', 'Your account (email, date of birth, study settings) and progress are stored to run the app. You can ask us to delete your account at any time.'],
+  ['AI provider', 'Live answers come from Cloudflare Workers AI (open model Gemma 4, backup Mistral Small), run by our server on Cloudflare. Cloudflare says it does not keep your questions after answering and does not use them to train AI models. Still, do not share personal details in questions or chats.'],
+  ['On your phone', 'Your history, bookmarks, streak and quiz scores are saved on this phone. If you are offline, you get a saved worked example instead of a live AI answer.'],
+  ['Your data', 'Your account (email, date of birth, password stored only as a secure hash) and a daily count of AI questions are stored to run the app. You can ask us to delete your account at any time.'],
   ['Study groups', 'Groups only share your first name, XP and streak, never your questions or chats.'],
   ['Payments', 'This preview has no payments. Future subscriptions will use Google Play Billing.'],
 ];

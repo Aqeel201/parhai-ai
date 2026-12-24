@@ -1,0 +1,17 @@
+{
+  "name": "parhai-ai-worker",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Parhai AI backend on Cloudflare Workers: auth (18+), subjects, quiz, flashcards, progress, live AI answers via Workers AI",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:init": "wrangler d1 execute parhai-ai-db --remote --file=schema.sql",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2",
+    "wrangler": "^4"
+  }
+}

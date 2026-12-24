@@ -30,3 +30,6 @@ server/data/*.json
 coverage/
 .vscode/
 .idea/
+# wrangler local state
+.wrangler/
+server-worker/.dev.vars

@@ -10,6 +10,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults: { run: { working-directory: app } }
+    env:
+      # Live AI backend (Cloudflare Worker). Override with a repo variable PARHAI_API_URL if it moves.
+      EXPO_PUBLIC_API_URL: ${{ vars.PARHAI_API_URL || 'https://parhai-ai-api.parhai-ai.workers.dev' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,6 +40,7 @@ jobs:
           else
             echo "No keystore secret: APK will be debug-signed"
           fi
+      - run: echo "Building with API $EXPO_PUBLIC_API_URL"
       - run: ./scripts/build-apk.sh
       - name: Signing certificate and permissions check
         run: |
