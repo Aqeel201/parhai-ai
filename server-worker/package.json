@@ -1,6 +1,6 @@
 {
   "name": "parhai-ai-worker",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "Parhai AI backend on Cloudflare Workers: auth (18+), subjects, quiz, flashcards, progress, live AI answers via Workers AI",

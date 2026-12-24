@@ -7,16 +7,24 @@ import { T } from '@/components/T';
 import { Icon } from '@/components/Icon';
 import { Btn, Logo, Row } from '@/components/ui';
 import { C, F } from '@/theme';
-import { api, ageFromDob, ApiError } from '@/api/client';
+import { api, ageFromDob, ApiError, isMockMode } from '@/api/client';
+import { hasStudyData } from '@/logic/sync';
 import { useSession } from '@/store/session';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export default function SignIn() {
-  const { signIn } = useSession();
+  const session = useSession();
+  const { signIn } = session;
+  // v0.2 users kept everything on the phone (no server account). If their login finds no account,
+  // offer to create one from the details and study data already saved here.
+  const savedUser = session.user;
+  const canMigrate = hasStudyData(session) || !!savedUser?.dob;
+  const [noAccount, setNoAccount] = useState(false);
   const [mode, setMode] = useState<'signup' | 'login'>('signup');
-  const [email, setEmail] = useState('ayesha.khan@gmail.com');
-  const [password, setPassword] = useState('parhai123');
+  const demo = isMockMode();
+  const [email, setEmail] = useState(demo ? 'ayesha.khan@gmail.com' : session.user?.email && session.user.email !== 'ayesha.khan@gmail.com' ? session.user.email : '');
+  const [password, setPassword] = useState(demo ? 'parhai123' : '');
   const [show, setShow] = useState(false);
   const [day, setDay] = useState('14');
   const [month, setMonth] = useState(2);
@@ -40,13 +48,29 @@ export default function SignIn() {
   const submit = async (google = false) => {
     const v = google && mode === 'login' ? '' : validate();
     if (v) return setErr(v);
-    setErr(''); setBusy(true);
+    setErr(''); setBusy(true); setNoAccount(false);
     try {
       const r = mode === 'signup'
         ? await api.signup({ email, password, dob, confirm18 })
         : await api.login({ email, password });
       signIn(r.token, r.user);
       router.replace(mode === 'signup' ? '/setup' : '/home');
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'no_account' && mode === 'login') setNoAccount(true);
+      setErr(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
+    } finally { setBusy(false); }
+  };
+  /** One tap: create the account with the saved name + date of birth and upload this phone's progress. */
+  const migrate = async () => {
+    const savedDob = savedUser?.dob && !isNaN(new Date(savedUser.dob).getTime()) ? savedUser.dob.slice(0, 10) : '';
+    if (!savedDob) { setNoAccount(false); setErr('Please add your date of birth to create the account.'); setMode('signup'); return; }
+    if (ageFromDob(savedDob) < 18) return setErr('Sorry, Parhai AI is only for students aged 18 and over.');
+    if (password.length < 6) return setErr('Choose a password with at least 6 characters.');
+    setErr(''); setBusy(true);
+    try {
+      const r = await api.signup({ email, password, dob: savedDob, confirm18: true, name: savedUser?.name && savedUser.name !== 'Ayesha Khan' ? savedUser.name : undefined });
+      signIn(r.token, r.user, { upload: true });
+      router.replace('/home');
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
     } finally { setBusy(false); }
@@ -88,8 +112,18 @@ export default function SignIn() {
             </>
           )}
           {err ? <T testID="error" s={13} w={600} c={C.coral} style={{ marginTop: 10 }}>{err}</T> : null}
+          {noAccount && mode === 'login' ? (
+            <View testID="migrate-card" style={{ marginTop: 12, padding: 14, borderRadius: 16, backgroundColor: C.p50, borderWidth: 1.5, borderColor: C.p100 }}>
+              <T w={700} s={14}>{canMigrate ? 'Used Parhai AI before accounts were online?' : 'New to Parhai AI?'}</T>
+              <T s={13} c={C.slate} style={{ marginTop: 4 }}>{canMigrate
+                ? 'Create your account with this email and password. Your saved progress, streak, XP, bookmarks and history on this phone will be backed up to it.'
+                : 'Create an account with this email to get started.'}</T>
+              <Btn testID="migrate" title={busy ? 'Please wait…' : canMigrate ? 'Create account with my saved details' : 'Create account'} iconRight={null} disabled={busy} style={{ marginTop: 10 }}
+                onPress={canMigrate ? migrate : () => { setNoAccount(false); setErr(''); setMode('signup'); }} />
+            </View>
+          ) : null}
           <Btn testID="submit" title={busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Sign in'} iconRight={null} style={{ marginTop: 14 }} onPress={() => submit(false)} disabled={busy} />
-          <Pressable onPress={() => { setErr(''); setMode(mode === 'signup' ? 'login' : 'signup'); }} style={{ marginTop: 12 }}>
+          <Pressable onPress={() => { setErr(''); setNoAccount(false); setMode(mode === 'signup' ? 'login' : 'signup'); }} style={{ marginTop: 12 }}>
             <T s={14} c={C.slate} center>{mode === 'signup' ? 'Already have an account? ' : 'New here? '}<T s={14} w={700} c={C.p}>{mode === 'signup' ? 'Sign in' : 'Create account'}</T></T>
           </Pressable>
           <T s={12} c={C.slate} center lh={18} style={{ marginTop: 28 }}>

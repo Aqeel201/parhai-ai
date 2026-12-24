@@ -11,12 +11,15 @@ import { levels, langOptions } from '@/data/mock';
 import { useSession } from '@/store/session';
 import type { Lang } from '@/data/types';
 import { appVersion, initials } from '@/utils';
+import { hasServerSession } from '@/api/client';
 
 const LANG_LABEL: Record<Lang, string> = { en: 'English', ur: 'اردو', roman: 'Roman Urdu', mix: 'English + اردو' };
 const REMINDERS = ['6:00 PM', '7:00 PM', '8:00 PM', '9:00 PM', 'Off'];
 
 export default function Profile() {
-  const { user, prefs, setPrefs, signOut, streak, resetStats } = useSession();
+  const { user, prefs, setPrefs, signOut, streak, resetStats, syncStatus, sync } = useSession();
+  const online = hasServerSession();
+  const syncLabel = !online ? 'This phone only' : syncStatus === 'syncing' ? 'Syncing…' : sync.dirty.length ? 'Waiting for internet' : 'Up to date';
   const level = levels.find((l) => l.id === prefs.level)?.title ?? 'Entry test prep';
   const isPro = user?.plan === 'pro';
   const cycleLang = () => { const ids = langOptions.map((o) => o.id); setPrefs({ lang: ids[(ids.indexOf(prefs.lang) + 1) % ids.length] }); };
@@ -55,7 +58,9 @@ export default function Profile() {
         </Card>
         <Cap style={{ marginTop: 16, marginBottom: 8, marginLeft: 4 }}>Friends & account</Cap>
         <Card style={{ padding: 0, borderRadius: 18, overflow: 'hidden' }}>
-          <Item icon="users" fg="#FF9F1C" bg="#FFF4E0" label="Study group" value="MDCAT 2027" onPress={() => router.push('/group')} />
+          <Item icon="users" fg="#FF9F1C" bg="#FFF4E0" label="Study groups" onPress={() => router.push('/group')} testID="profile-groups" />
+          <Item icon="refresh" fg="#2D9CDB" bg="#E8F4FB" label="Progress backup" value={syncLabel} testID="profile-sync" />
+          {online ? <Item icon="lock" fg="#0E9F6E" bg="#EEFBF5" label="Change password" onPress={() => router.push('/password')} testID="profile-password" /> : null}
           <Item icon="shield" fg="#0E9F6E" bg="#EEFBF5" label="Privacy & AI data" onPress={() => router.push('/privacy')} />
           <Item icon="info" fg="#2D9CDB" bg="#E8F4FB" label="About Parhai AI" value={`v${appVersion()}`} onPress={() => router.push('/about')} testID="profile-about" />
           <Item icon="refresh" fg="#FF9F1C" bg="#FFF4E0" label="Reset study progress" onPress={() => (Platform.OS === 'web' ? resetStats() : Alert.alert('Reset progress?', 'Streak, scores and flashcard progress on this phone will be cleared.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Reset', style: 'destructive', onPress: resetStats }]))} />

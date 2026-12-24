@@ -110,7 +110,7 @@ export default function ProgressScreen() {
         )}
         <Card onPress={() => router.push('/group')} style={{ marginTop: 12, borderRadius: 18, paddingVertical: 12, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <IconTile name="users" fg={C.amber} bg={C.amber50} />
-          <View style={{ flex: 1 }}><T w={700} s={13}>Study group (preview)</T><T s={12} c={C.slate}>Leaderboards with friends are coming soon</T></View>
+          <View style={{ flex: 1 }}><T w={700} s={13}>Study groups</T><T s={12} c={C.slate}>{s.weekXp} XP this week · compete with friends</T></View>
           <Icon name="chev" size={18} color={C.slate3} />
         </Card>
       </ScrollView>

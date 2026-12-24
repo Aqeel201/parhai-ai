@@ -11,13 +11,15 @@ import { C, F, shadow } from '@/theme';
 import { chatReplies, chatSeed, mockChatReply } from '@/data/mock';
 import { haptic } from '@/haptics';
 import type { ChatMsg } from '@/data/types';
-import { api, isMockMode } from '@/api/client';
+import { api, ApiError, isMockMode } from '@/api/client';
+import { useSession } from '@/store/session';
 
 const URDU_REPLY = 'اچھا سوال! پہلے u اور v لکھیں، پھر u′ اور v′ نکالیں، اور آخر میں u′v + uv′ استعمال کریں۔';
 
 export default function Chat() {
   const p = useLocalSearchParams<{ first?: string; topic?: string }>();
   const bottom = useBottomInset();
+  const session = useSession();
   const [msgs, setMsgs] = useState<ChatMsg[]>(p.first ? [] : chatSeed);
   const [text, setText] = useState(p.first ? '' : '3x² cos x − x³ sin x?');
   const [urdu, setUrdu] = useState(false);
@@ -35,9 +37,14 @@ export default function Chat() {
     else if (/urdu/.test(low) || (urdu && !mockChatReply(q, true))) out = { id: 'a' + Date.now(), from: 'ai', urdu: true, text: URDU_REPLY };
     else if (!isMockMode()) {
       try {
-        const a = await api.ask({ text: q });
+        const r = await api.askFull({ text: q });
+        session.noteAsked(r);
+        const a = r.answer;
         out = { id: 'a' + Date.now(), from: 'ai', text: `${a.steps.map((s, i) => `${i + 1}. ${s.title}${s.math ? ': ' + s.math : s.text ? ': ' + s.text : ''}`).join('\n')}\n**Answer:** ${a.answer}${a.ai ? '\n\nAI answer – check it yourself' : ''}` };
-      } catch { out = { id: 'a' + Date.now(), from: 'ai', text: chatReplies.default }; }
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 429 && /free questions/.test(e.message)) { session.noteAsked({ remaining: 0 }); out = { id: 'a' + Date.now(), from: 'ai', text: e.message }; }
+        else out = { id: 'a' + Date.now(), from: 'ai', text: chatReplies.default };
+      }
     } else {
       const m = mockChatReply(q, urdu);
       out = m ? { id: 'a' + Date.now(), from: 'ai', text: m, urdu } : { id: 'a' + Date.now(), from: 'ai', text: chatReplies.default };

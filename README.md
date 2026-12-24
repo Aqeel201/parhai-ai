@@ -6,7 +6,7 @@
 
 **Parhai AI** is an AI study helper for students **aged 18+ in Pakistan** preparing for **MDCAT, ECAT, NUST NET, NTS**, university **BS** courses and **CSS / PPSC**. Snap or type a question and get a clear, step-by-step explanation in **English, Urdu or Roman Urdu**, then practise with MCQs, mock tests and flashcards and track your streak with friends in a study group.
 
-> **Status: v0.3.0 — AI answers are LIVE.** Type or snap a question and get a real step-by-step answer from **Cloudflare Workers AI** (Gemma 4 vision model, Mistral Small backup) through our free Cloudflare Worker API: `https://parhai-ai-api.parhai-ai.workers.dev`. Answers are labelled **"AI answer – check it yourself"**. 5 free questions a day (resets at midnight PKT). Offline, the app still works with its saved content: **164 original MCQs**, **7 flashcard decks** with spaced repetition and **24 worked examples** (shown as clearly-labelled samples). No payments are live.
+> **Status: v0.4.0 — account sync + real study groups.** Your progress backs up to your account and restores on a new phone; create or join study groups with a 6-letter code and compete on weekly XP. **AI answers are LIVE.** Type or snap a question and get a real step-by-step answer from **Cloudflare Workers AI** (Gemma 4 vision model, Mistral Small backup) through our free Cloudflare Worker API: `https://parhai-ai-api.parhai-ai.workers.dev`. Answers are labelled **"AI answer – check it yourself"**. 5 free questions a day (resets at midnight PKT). Offline, the app still works with its saved content: **164 original MCQs**, **7 flashcard decks** with spaced repetition and **24 worked examples** (shown as clearly-labelled samples). No payments are live.
 
 **Download APK (always the newest):** [ParhaiAI.apk](https://github.com/Aqeel201/parhai-ai/releases/latest/download/ParhaiAI.apk) · all builds on [Releases](https://github.com/Aqeel201/parhai-ai/releases) (Android 7+).
 
@@ -89,11 +89,20 @@ Original design files: [`docs/screenshots/design/`](docs/screenshots/design).
 - [x] App labels live answers **"AI answer – check it yourself"**; offline / busy answers are labelled as saved samples
 - [x] Worker tests (vitest, 16) in CI next to app (40) and server (26) tests
 
+### Done in v0.4.0
+- [x] **Account sync:** progress, streak, XP, quiz scores, bookmarks, question history, flashcard (SRS) state and setup choices back up to Cloudflare D1 when signed in; **last write wins per item**, changes made offline wait in a queue on the phone and upload when online; logging in on a new phone restores everything
+- [x] **Move from v0.2 (offline only):** if sign-in says "no account", one tap on **"Create account with my saved details"** creates the account (saved name + date of birth) and uploads the phone's data
+- [x] **Real study groups:** create a group (6-character invite code), join by code, **weekly XP leaderboard** (Mon–Sun, PKT), leave group; max 30 members, up to 5 groups each; members only see first name + last initial and XP
+- [x] **Fair quota:** answers the AI refuses (unsafe / blocked) do **not** use one of the 5 free daily questions; the app shows the count left **from the server**
+- [x] **Answer feedback:** 👍 / 👎 and "Report wrong answer" (final answer wrong / steps wrong), stored without account, email or IP; text is redacted
+- [x] **Change password** in Profile (signed in)
+- [x] Tests: worker 32, app 55, server 26 (all in CI)
+
 ### To do (roadmap)
+- [ ] **Forgot password by email** (needs a mail service; not possible on the free setup yet; users can change their password when signed in)
 - [ ] Real Google sign-in (button currently signs in with email flow)
 - [ ] Voice questions (mic button shows "coming soon")
-- [ ] Server-side quota per user and history sync across phones
-- [ ] Study groups with invite codes (screen is a preview with sample members)
+- [ ] Group admin tools (remove a member, rename group)
 - [ ] Google Play Billing for Pro; web checkout (JazzCash / Easypaisa) later
 - [ ] Push reminders (daily study reminder)
 - [ ] Play Store listing (target audience 18+, restrict minor access)
@@ -187,6 +196,20 @@ npm start                 # http://localhost:4000/api/health
 npm test
 ```
 
+### v0.4.0 endpoints (Cloudflare Worker)
+| Method | Path | What |
+|---|---|---|
+| GET | `/api/usage` | free questions left today (per account, or per device when signed out) |
+| POST | `/api/auth/password` | change password `{ currentPassword, newPassword }` (signed in) |
+| GET / POST | `/api/sync` | pull all synced items / push `{ items: [{ k, v, updatedAt }] }` (keys: stats, saved, history, prefs; last write wins) |
+| GET / POST | `/api/groups` | my groups with weekly leaderboards / create `{ name }` |
+| POST | `/api/groups/join` | join `{ code }` |
+| GET | `/api/groups/:id` | one group |
+| POST | `/api/groups/:id/leave` | leave (last member out deletes the group) |
+| POST | `/api/feedback` | `{ answerId, kind: up\|down\|report, reason? }` (no personal data stored) |
+
+Login now returns `code: "no_account"` or `code: "wrong_password"` with the 401, so the app can offer the v0.2 migration.
+
 ### Endpoints
 
 | Method | Path | Notes |
@@ -237,8 +260,8 @@ No secrets are committed — only `.env.example`.
 
 1. ~~**v0.2** — local persistence, MCQ bank, spaced repetition, real crop, daily counter.~~ ✅
 2. ~~**v0.3** — live AI answers on Cloudflare Workers AI, server quota.~~ ✅
-3. **v0.3.x** — history sync across phones, study groups with invite codes.
-4. **v0.4** — voice questions, push reminders, Google sign-in.
+3. ~~**v0.4** — history sync across phones, study groups with invite codes, answer feedback, change password.~~ ✅
+4. **v0.5** — voice questions, push reminders, Google sign-in.
 5. **v1.0** — Play Store launch in Pakistan (18+), Play Billing for Pro (Rs 299/mo, Rs 2,499/yr, fair use).
 
 ---

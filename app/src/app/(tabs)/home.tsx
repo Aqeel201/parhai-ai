@@ -15,9 +15,9 @@ import { initials } from '@/utils';
 
 
 export default function Home() {
-  const { user, prefs, freeLeft, history, streak, stats, refresh, now } = useSession();
+  const { user, prefs, freeLeft, history, streak, stats, refresh, now, refreshUsage, syncNow } = useSession();
   const [refreshing, setRefreshing] = useState(false);
-  const onRefresh = useCallback(() => { setRefreshing(true); refresh(); setTimeout(() => setRefreshing(false), 400); }, [refresh]);
+  const onRefresh = useCallback(() => { setRefreshing(true); refresh(); refreshUsage(); syncNow(); setTimeout(() => setRefreshing(false), 400); }, [refresh, refreshUsage, syncNow]);
   const hrs = Math.max(1, Math.ceil(msUntilPktMidnight(now) / 3600e3));
   const [q, setQ] = useState('');
   const first = (user?.name || 'Student').split(' ')[0];

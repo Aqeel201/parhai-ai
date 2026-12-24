@@ -5,7 +5,7 @@ import type { SrsCard } from './srs';
 
 export const FREE_PER_DAY = 5;
 
-export type DayLog = { minutes: number; questions: number; cards: number; quizzes: number };
+export type DayLog = { minutes: number; questions: number; cards: number; quizzes: number; xp?: number };
 export type QuizResult = { id: string; topic: string; title: string; correct: number; total: number; secs: number; xp: number; at: number; day: string };
 export type Stats = {
   daily: { day: string; used: number };
@@ -62,6 +62,7 @@ function bumpDay(s: Stats, now: number, d: Partial<DayLog>): Stats {
   const next: DayLog = {
     minutes: round1(cur.minutes + (d.minutes ?? 0)), questions: cur.questions + (d.questions ?? 0),
     cards: cur.cards + (d.cards ?? 0), quizzes: cur.quizzes + (d.quizzes ?? 0),
+    xp: (cur.xp ?? 0) + (d.xp ?? 0),
   };
   // keep ~120 days of history
   const days = { ...s.days, [k]: next };
@@ -76,7 +77,7 @@ export function recordQuestion(s: Stats, subject: string, now = Date.now()): Sta
 }
 export function recordCardReview(s: Stats, cardId: string, state: SrsCard, now = Date.now()): Stats {
   const next = { ...s, srs: { ...s.srs, [cardId]: state }, xp: s.xp + 2 };
-  return touchStreak(bumpDay(next, now, { cards: 1, minutes: 0.5 }), now);
+  return touchStreak(bumpDay(next, now, { cards: 1, minutes: 0.5, xp: 2 }), now);
 }
 
 // ---------- quiz scoring ----------
@@ -101,7 +102,7 @@ export function recordQuiz(s: Stats, meta: { topic: string; title: string; secs:
   }
   const result: QuizResult = { id: 'qz-' + now, topic: meta.topic, title: meta.title, correct: sc.correct, total: sc.total, secs: meta.secs, xp: sc.xp, at: now, day: dayKey(now) };
   let next: Stats = { ...s, subjects, xp: s.xp + sc.xp, quizzes: [result, ...s.quizzes].slice(0, 200) };
-  next = bumpDay(next, now, { quizzes: 1, minutes: Math.max(1, Math.round(meta.secs / 6) / 10) });
+  next = bumpDay(next, now, { quizzes: 1, minutes: Math.max(1, Math.round(meta.secs / 6) / 10), xp: sc.xp });
   return { stats: touchStreak(next, now), result };
 }
 /** Overall quiz accuracy in percent across every answered quiz question (0 if none). */
@@ -147,3 +148,20 @@ export function subjectMastery(s: Stats) {
     .sort((a, b) => b.total - a.total);
 }
 const round1 = (x: number) => Math.round(x * 10) / 10;
+
+/** XP earned in the PKT week (Monday-Sunday) that `now` falls in; used for study-group leaderboards. */
+export function weekXp(s: Stats, now = Date.now()): number {
+  return weekKeys(now).reduce((a, k) => a + (s.days[k]?.xp ?? 0), 0);
+}
+/** Turns any saved/synced stats object (older versions, other phones) into a complete Stats. */
+export function normalizeStats(x: unknown): Stats {
+  const st = (x && typeof x === 'object' ? x : {}) as Partial<Stats>;
+  const base = emptyStats();
+  return {
+    ...base, ...st,
+    daily: { ...base.daily, ...(st.daily || {}) }, streak: { ...base.streak, ...(st.streak || {}) },
+    days: st.days && typeof st.days === 'object' ? st.days : {}, quizzes: Array.isArray(st.quizzes) ? st.quizzes : [],
+    subjects: st.subjects && typeof st.subjects === 'object' ? st.subjects : {}, srs: st.srs && typeof st.srs === 'object' ? st.srs : {},
+    xp: Number(st.xp) || 0, questions: Number(st.questions) || 0,
+  };
+}

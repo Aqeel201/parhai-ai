@@ -1,6 +1,6 @@
 // 07 AI answer (steps, EN / Urdu toggle)
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { Screen, useBottomInset } from '@/components/Screen';
@@ -28,17 +28,21 @@ export default function AnswerScreen() {
   const [typed, setTyped] = useState('');
   const [follow, setFollow] = useState('');
   const [speaking, setSpeaking] = useState(false);
+  const [refused, setRefused] = useState(false);
   const [scanUri] = useState<string | undefined>(() => (p.scan ? pendingScan.uri : undefined));
 
   const run = async (input: { text?: string; imageBase64?: string }) => {
-    if (!s.consumeQuestion()) { haptic.warn(); router.replace({ pathname: '/paywall', params: { limit: '1' } }); return; }
+    if (!s.canAsk()) { haptic.warn(); router.replace({ pathname: '/paywall', params: { limit: '1' } }); return; }
     setLoading(true); setErr('');
     try {
-      const a = await api.ask({ ...input, lang: s.prefs.lang });
+      const r = await api.askFull({ ...input, lang: s.prefs.lang });
+      const a = r.answer;
       const full = { ...a, createdAt: a.createdAt ?? new Date().toISOString() };
+      s.noteAsked(r);
+      setRefused(!!r.refused);
       setAns(full); s.addHistory(full); haptic.success();
     } catch (e) {
-      if (e instanceof ApiError && e.status === 429 && /free questions/.test(e.message)) { router.replace({ pathname: '/paywall', params: { limit: '1' } }); return; }
+      if (e instanceof ApiError && e.status === 429 && /free questions/.test(e.message)) { s.noteAsked({ remaining: 0 }); router.replace({ pathname: '/paywall', params: { limit: '1' } }); return; }
       setErr(e instanceof ApiError ? e.message : 'Could not get an answer. Check your internet and try again.');
     } finally { setLoading(false); }
   };
@@ -166,6 +170,8 @@ export default function AnswerScreen() {
                 <T s={13} style={{ flex: 1 }} urdu={lang === 'ur'}>{lang === 'ur' ? check : <><T s={13} w={700}>Check it yourself:</T> {check}</>}</T>
               </View>
             ) : null}
+            {refused ? <T testID="answer-refused-note" s={12} c={C.slate} center style={{ marginTop: 10 }}>This one did not use any of your free questions.</T> : null}
+            {answerSource(ans, isMockMode()) === 'ai' && !ans.sampleOf ? <Feedback ans={ans} /> : null}
             <T s={11} c={C.slate3} center style={{ marginTop: 10 }}>AI can make mistakes. Check important answers with your book or teacher.</T>
           </>
         )}
@@ -191,6 +197,35 @@ function Action({ icon, color, label, onPress }: { icon: 'spark' | 'volume' | 't
     <Card onPress={onPress} style={{ flex: 1, paddingVertical: 10, paddingHorizontal: 6, alignItems: 'center', borderRadius: 14 }}>
       <Icon name={icon} size={22} color={color} />
       <T w={700} s={12} style={{ marginTop: 3 }}>{label}</T>
+    </Card>
+  );
+}
+
+/** Thumbs up / down and "Report wrong answer". Only the answer id, topic, model and a redacted snippet go to the server. */
+function Feedback({ ans }: { ans: Answer }) {
+  const [vote, setVote] = useState<'up' | 'down' | null>(null);
+  const [reported, setReported] = useState(false);
+  const base = { answerId: ans.id, topic: ans.topic, subject: ans.subject, model: ans.model };
+  const send = (kind: 'up' | 'down') => { if (vote) return; setVote(kind); haptic.tap(); api.feedback({ ...base, kind }); };
+  const report = (reason: 'wrong_answer' | 'wrong_steps') => {
+    setReported(true); haptic.success();
+    api.feedback({ ...base, kind: 'report', reason, question: ans.question, answer: ans.answer });
+  };
+  const ask = () => {
+    if (reported) return;
+    if (Platform.OS === 'web') return report('wrong_answer');
+    Alert.alert('Report this answer', 'What is wrong? Your name and account are never sent.', [
+      { text: 'Final answer is wrong', onPress: () => report('wrong_answer') },
+      { text: 'Steps are wrong', onPress: () => report('wrong_steps') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  };
+  return (
+    <Card style={{ marginTop: 12, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <T w={600} s={13} style={{ flex: 1 }}>{vote ? 'Thanks for the feedback!' : 'Was this helpful?'}</T>
+      <Pressable testID="fb-up" onPress={() => send('up')} hitSlop={6} style={{ paddingVertical: 6, paddingHorizontal: 10, borderRadius: 10, backgroundColor: vote === 'up' ? C.p50 : C.bg }}><T s={16}>👍</T></Pressable>
+      <Pressable testID="fb-down" onPress={() => send('down')} hitSlop={6} style={{ paddingVertical: 6, paddingHorizontal: 10, borderRadius: 10, backgroundColor: vote === 'down' ? '#FDECEE' : C.bg }}><T s={16}>👎</T></Pressable>
+      <Pressable testID="fb-report" onPress={ask} hitSlop={6} style={{ paddingVertical: 6, paddingHorizontal: 8 }}><T w={700} s={12} c={reported ? C.slate : C.coral}>{reported ? 'Reported' : 'Report'}</T></Pressable>
     </Card>
   );
 }
