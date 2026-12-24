@@ -1,29 +1,31 @@
 // 05 Home
-import { useState } from 'react';
-import { Alert, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { Alert, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import { Screen } from '@/components/Screen';
 import { T } from '@/components/T';
 import { Icon } from '@/components/Icon';
-import { Card, Grad, IconBtn, IconTile, Prog, Row } from '@/components/ui';
+import { Card, EmptyState, Grad, IconBtn, IconTile, Prog, Row } from '@/components/ui';
 import { C, F, shadow } from '@/theme';
-import { recent, subjects } from '@/data/mock';
+import { subjects } from '@/data/mock';
+import { msUntilPktMidnight } from '@/logic/day';
 import { FREE_LIMIT, useSession } from '@/store/session';
 import { initials } from '@/utils';
 
 
 export default function Home() {
-  const { user, prefs, freeLeft, history } = useSession();
+  const { user, prefs, freeLeft, history, streak, stats, refresh, now } = useSession();
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = useCallback(() => { setRefreshing(true); refresh(); setTimeout(() => setRefreshing(false), 400); }, [refresh]);
+  const hrs = Math.max(1, Math.ceil(msUntilPktMidnight(now) / 3600e3));
   const [q, setQ] = useState('');
-  const first = (user?.name || 'Ayesha Khan').split(' ')[0];
+  const first = (user?.name || 'Student').split(' ')[0];
   const mySubjects = subjects.filter((s) => prefs.subjects.includes(s.id)).slice(0, 3);
   const shown = mySubjects.length ? mySubjects : subjects.slice(0, 3);
   const isPro = user?.plan === 'pro';
-  const recentItems = [
-    ...history.slice(0, 2).map((h) => ({ id: h.id, title: h.question, meta: `${h.topic} · Just now`, subject: h.subject, math: /[=²′]/.test(h.question), answerId: h.id })),
-    ...recent,
-  ].slice(0, 3);
+  const recentItems = history.slice(0, 3).map((h) => ({ id: h.id, title: h.question, meta: `${h.topic} · ${ago(h.createdAt, now)}`, subject: h.subject, math: /[=²′]/.test(h.question), answerId: h.id }));
+  const solved = (id: string) => (stats.subjects[id]?.asked ?? 0) + (stats.subjects[id]?.total ?? 0);
   const ask = () => { if (q.trim()) { router.push({ pathname: '/answer', params: { q: q.trim() } }); setQ(''); } };
   const pick = async () => {
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.6, base64: false });
@@ -31,7 +33,8 @@ export default function Home() {
   };
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 2, paddingBottom: 24 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 2, paddingBottom: 24 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[C.p]} tintColor={C.p} />}>
         <Row between>
           <Row gap={12}>
             <Grad style={{ width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center' }}><T w={800} c="#fff">{initials(user?.name)}</T></Grad>
@@ -39,7 +42,7 @@ export default function Home() {
           </Row>
           <Row gap={8}>
             <Pressable onPress={() => router.push('/progress')} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: C.amber50, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999 }}>
-              <Icon name="flame" size={18} color={C.amber} fill={C.flameFill} /><T w={700} s={14} c={C.amberDark} lh={18}>12</T>
+              <Icon name="flame" size={18} color={C.amber} fill={C.flameFill} /><T w={700} s={14} c={C.amberDark} lh={18}>{streak}</T>
             </Pressable>
             <IconBtn name="bell" size={21} onPress={() => Alert.alert('Reminders', `Daily study reminder is set for ${prefs.reminder}.`)} />
           </Row>
@@ -71,10 +74,11 @@ export default function Home() {
           <Icon name="bolt" size={20} color={C.p} />
           <View style={{ flex: 1 }}>
             <Row between>
-              <T w={700} s={13}>{isPro ? 'Pro: fair-use questions' : `${freeLeft} of ${FREE_LIMIT} free questions left`}</T>
+              <T w={700} s={13}>{isPro ? 'Pro: fair-use questions' : `${freeLeft} of ${FREE_LIMIT} free questions left today`}</T>
               <T w={700} s={13} c={C.p}>{isPro ? 'Pro' : 'Go Pro'}</T>
             </Row>
             <Prog pct={isPro ? 100 : (freeLeft / FREE_LIMIT) * 100} h={6} style={{ marginTop: 6 }} />
+            {!isPro && <T s={11} c={C.slate} style={{ marginTop: 4 }}>Resets at midnight (PKT) · in about {hrs} h</T>}
           </View>
         </Card>
 
@@ -87,7 +91,7 @@ export default function Home() {
             <Card key={s.id} onPress={() => router.push({ pathname: '/practice', params: { subject: s.id } })} style={{ flex: 1, padding: 12, borderRadius: 18 }}>
               <IconTile name={s.icon} fg={s.color} bg={s.bg} size={38} iconSize={21} />
               <T w={700} s={14} style={{ marginTop: 8 }}>{s.name}</T>
-              <T s={12} c={C.slate}>{s.solved} solved</T>
+              <T s={12} c={C.slate}>{solved(s.id)} solved</T>
             </Card>
           ))}
         </View>
@@ -96,6 +100,7 @@ export default function Home() {
           <T w={700} s={17}>Recent</T>
           <Pressable onPress={() => router.push('/history')}><T w={600} s={13} c={C.p}>History</T></Pressable>
         </Row>
+        {recentItems.length === 0 && <EmptyState icon="spark" title="No questions yet" text="Type or scan your first question above. Your answers are saved on this phone." />}
         {recentItems.map((r, k) => {
           const sub = subjects.find((s) => s.id === r.subject);
           return (
@@ -112,4 +117,15 @@ export default function Home() {
       </ScrollView>
     </Screen>
   );
+}
+
+function ago(iso: string | undefined, now: number) {
+  if (!iso) return 'Saved';
+  const m = Math.round((now - Date.parse(iso)) / 60000);
+  if (m < 1) return 'Just now';
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h}h ago`;
+  const d = Math.round(h / 24);
+  return d === 1 ? 'Yesterday' : `${d} days ago`;
 }

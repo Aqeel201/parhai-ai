@@ -38,10 +38,18 @@ jobs:
             echo "No keystore secret: APK will be debug-signed"
           fi
       - run: ./scripts/build-apk.sh
-      - name: Signing certificate
+      - name: Signing certificate and permissions check
         run: |
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
-          $BT/apksigner verify --print-certs dist/*.apk | grep -E "SHA-256|DN" || true
+          APK=$(ls dist/ParhaiAI-v*.apk | head -1)
+          $BT/apksigner verify --print-certs "$APK" | grep -E "SHA-256|DN" || true
+          if [ ! -x "$BT/aapt" ]; then echo "aapt not found, skipping permission check"; exit 0; fi
+          $BT/aapt dump badging "$APK" | grep -E "^package:" || true
+          echo "--- permissions in APK ---"
+          $BT/aapt dump permissions "$APK" | tee perms.txt
+          if grep -E "SYSTEM_ALERT_WINDOW|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|RECORD_AUDIO|READ_MEDIA_" perms.txt; then
+            echo "::error::Blocked permission found in APK"; exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: parhai-ai-apk

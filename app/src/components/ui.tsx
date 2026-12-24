@@ -1,4 +1,5 @@
 import { ReactNode } from 'react';
+import { haptic } from '@/haptics';
 import { Pressable, View, ViewStyle, StyleProp, Image, ImageStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { C, GRAD, shadow } from '@/theme';
@@ -33,7 +34,7 @@ export function Btn({ title, kind = 'primary', onPress, icon, iconRight = 'chev'
     </View>
   );
   return (
-    <Pressable testID={testID} onPress={disabled ? undefined : onPress} style={({ pressed }) => [{ borderRadius: 16, opacity: disabled ? 0.5 : pressed ? 0.88 : 1 }, style]}>
+    <Pressable testID={testID} onPress={disabled ? undefined : () => { haptic.tap(); onPress?.(); }} style={({ pressed }) => [{ borderRadius: 16, opacity: disabled ? 0.5 : pressed ? 0.88 : 1 }, style]}>
       {kind === 'primary' ? (
         <Grad style={[{ borderRadius: 16 }, shadow.raised]}>{inner}</Grad>
       ) : (
@@ -48,7 +49,7 @@ export function Chip({ label, on, soft, onPress, urdu, style, color }: { label: 
   const bc = on ? (color ?? C.p) : soft ? C.p50 : C.line;
   const fg = on ? C.white : soft ? C.p600 : C.ink7;
   return (
-    <Pressable onPress={onPress} style={[{ paddingVertical: urdu ? 3 : 7, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1.5, backgroundColor: bg, borderColor: bc, alignSelf: 'flex-start' }, style]}>
+    <Pressable onPress={onPress ? () => { haptic.tap(); onPress(); } : undefined} style={[{ paddingVertical: urdu ? 3 : 7, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1.5, backgroundColor: bg, borderColor: bc, alignSelf: 'flex-start' }, style]}>
       <T w={600} s={13} c={fg} urdu={urdu} lh={urdu ? 22 : 18}>{label}</T>
     </Pressable>
   );
@@ -95,7 +96,7 @@ export function Dots({ n, i }: { n: number; i: number }) {
 
 export function Toggle({ on, onPress }: { on: boolean; onPress?: () => void }) {
   return (
-    <Pressable onPress={onPress} style={{ width: 46, height: 28, borderRadius: 14, backgroundColor: on ? C.p : C.line, justifyContent: 'center' }}>
+    <Pressable onPress={onPress ? () => { haptic.tap(); onPress(); } : undefined} style={{ width: 46, height: 28, borderRadius: 14, backgroundColor: on ? C.p : C.line, justifyContent: 'center' }}>
       <View style={[{ width: 22, height: 22, borderRadius: 11, backgroundColor: C.white, marginLeft: on ? 21 : 3 }, { boxShadow: '0px 1px 3px rgba(0,0,0,0.2)' }]} />
     </Pressable>
   );
@@ -119,4 +120,16 @@ export function IconTile({ name, fg, bg, size = 40, radius = 12, iconSize = 20 }
 
 export function Cap({ children, style, c = C.slate }: { children: ReactNode; style?: any; c?: string }) {
   return <T w={600} s={11} c={c} style={[{ letterSpacing: 0.4, textTransform: 'uppercase' }, style]}>{children}</T>;
+}
+
+/** Friendly placeholder when a list has nothing yet. */
+export function EmptyState({ icon, title, text, action, onAction }: { icon: IconName; title: string; text: string; action?: string; onAction?: () => void }) {
+  return (
+    <View style={{ alignItems: 'center', paddingVertical: 28, paddingHorizontal: 24, borderRadius: 20, backgroundColor: C.white, borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.line }}>
+      <View style={{ width: 56, height: 56, borderRadius: 18, backgroundColor: C.p50, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={28} color={C.p} /></View>
+      <T w={700} s={16} center style={{ marginTop: 12 }}>{title}</T>
+      <T s={13} c={C.slate} center style={{ marginTop: 4 }}>{text}</T>
+      {action && onAction ? <Pressable onPress={() => { haptic.tap(); onAction(); }} style={{ marginTop: 14, backgroundColor: C.p, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 16 }}><T w={700} s={14} c={C.white}>{action}</T></Pressable> : null}
+    </View>
+  );
 }

@@ -11,4 +11,6 @@ cd android
 ./gradlew assembleRelease -x lint --no-daemon --console=plain -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
 mkdir -p ../dist
 cp app/build/outputs/apk/release/app-release.apk "../dist/ParhaiAI-v$VERSION.apk"
-echo "APK: $(cd .. && pwd)/dist/ParhaiAI-v$VERSION.apk"
+# Stable name too, so .../releases/latest/download/ParhaiAI.apk always points at the newest build.
+cp app/build/outputs/apk/release/app-release.apk "../dist/ParhaiAI.apk"
+echo "APK: $(cd .. && pwd)/dist/ParhaiAI-v$VERSION.apk (+ dist/ParhaiAI.apk)"

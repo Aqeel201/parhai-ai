@@ -1,6 +1,7 @@
 // 06 Scan & crop
-import { useRef, useState } from 'react';
-import { Image, PanResponder, Platform, Pressable, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Image, LayoutChangeEvent, PanResponder, Platform, Pressable, View } from 'react-native';
+import * as ImageManipulator from 'expo-image-manipulator';
 import { router, useLocalSearchParams } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
@@ -12,6 +13,8 @@ import { Icon } from '@/components/Icon';
 import { Grad, IconBtn } from '@/components/ui';
 import { C, F } from '@/theme';
 import { pendingScan } from '@/utils';
+import { containRect, frameToCrop, type Rect } from '@/logic/crop';
+import { haptic } from '@/haptics';
 
 const MODES = ['Whole page', 'One question', 'Diagram'];
 
@@ -20,7 +23,9 @@ export default function Scan() {
   const params = useLocalSearchParams<{ uri?: string }>();
   const [perm, requestPerm] = useCameraPermissions();
   const cam = useRef<CameraView>(null);
-  const [photo, setPhoto] = useState<{ uri?: string; base64?: string } | null>(params.uri ? { uri: params.uri } : null);
+  const [photo, setPhoto] = useState<{ uri: string; width?: number; height?: number } | null>(params.uri ? { uri: params.uri } : null);
+  const [size, setSize] = useState({ w: 390, h: 844 });
+  const [busy, setBusy] = useState(false);
   const [demo, setDemo] = useState(Platform.OS === 'web');
   const [mode, setMode] = useState(1);
   const [torch, setTorch] = useState(false);
@@ -29,43 +34,73 @@ export default function Scan() {
   const move = useRef(PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onPanResponderGrant: () => { start.current = frameRef.current; },
-    onPanResponderMove: (_, g) => setFrame({ ...start.current, top: Math.max(170, Math.min(560, start.current.top + g.dy)) }),
+    onPanResponderMove: (_, g) => { const b = boxRef.current; setFrame({ ...start.current, top: Math.max(b.y - 20, Math.min(b.y + b.height - start.current.height + 20, start.current.top + g.dy)) }); },
   })).current;
   const resize = useRef(PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onPanResponderGrant: () => { start.current = frameRef.current; },
-    onPanResponderMove: (_, g) => setFrame({ ...start.current, height: Math.max(60, Math.min(380, start.current.height + g.dy)) }),
+    onPanResponderMove: (_, g) => { const b = boxRef.current; setFrame({ ...start.current, height: Math.max(50, Math.min(b.y + b.height + 20 - start.current.top, start.current.height + g.dy)) }); },
   })).current;
   const frameRef = useRef(frame); frameRef.current = frame;
+  // Where the photo is drawn (matches the <Image> style below) and the crop frame, in screen points.
+  const box: Rect = { x: 16, y: 150, width: size.w - 32, height: Math.max(200, size.h - 350) };
+  const boxRef = useRef(box); boxRef.current = box;
+  const frameRect: Rect = { x: 26, y: frame.top, width: size.w - 52, height: frame.height };
+
+  // Learn the photo's pixel size, then centre the frame on the middle of the picture.
+  useEffect(() => {
+    if (!photo?.uri) return;
+    const place = (w: number, h: number) => {
+      const shown = containRect(boxRef.current, w, h);
+      setFrame({ top: Math.round(shown.y + shown.height * 0.3), height: Math.round(Math.max(60, shown.height * 0.4)) });
+    };
+    if (photo.width && photo.height) { place(photo.width, photo.height); return; }
+    Image.getSize(photo.uri, (w, h) => { setPhoto((p) => (p && p.uri === photo.uri ? { ...p, width: w, height: h } : p)); place(w, h); }, () => {});
+  }, [photo?.uri, photo?.width, size.w, size.h]);
 
   const cropping = !!photo || demo;
   const shoot = async () => {
+    if (busy) return;
+    haptic.light();
     if (!cropping) {
       try {
-        const p = await cam.current?.takePictureAsync({ quality: 0.5, base64: true, skipProcessing: true });
-        if (p) setPhoto({ uri: p.uri, base64: p.base64 });
+        // skipProcessing off so the photo is already rotated upright before we crop it.
+        const p = await cam.current?.takePictureAsync({ quality: 0.8, skipProcessing: false });
+        if (p) setPhoto({ uri: p.uri, width: p.width, height: p.height });
       } catch { setDemo(true); }
       return;
     }
-    pendingScan.uri = photo?.uri; pendingScan.base64 = photo?.base64;
-    router.replace({ pathname: '/answer', params: { scan: '1', mode: MODES[mode] } });
+    if (!photo?.uri) { // sample page (no real photo)
+      pendingScan.uri = undefined; pendingScan.base64 = undefined; pendingScan.cropped = false;
+      router.replace({ pathname: '/answer', params: { scan: '1', mode: MODES[mode] } });
+      return;
+    }
+    setBusy(true);
+    try {
+      const out = await cropPhoto(photo, mode === 0 ? null : frameRect, box);
+      pendingScan.uri = out.uri; pendingScan.base64 = out.base64; pendingScan.cropped = mode !== 0;
+      router.replace({ pathname: '/answer', params: { scan: '1', mode: MODES[mode] } });
+    } catch {
+      haptic.error();
+      Alert.alert('Could not crop the photo', 'Please try again, or pick another photo.');
+    } finally { setBusy(false); }
   };
   const pick = async () => {
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.5, base64: true });
-    if (!r.canceled && r.assets[0]) setPhoto({ uri: r.assets[0].uri, base64: r.assets[0].base64 ?? undefined });
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, base64: false, allowsEditing: false });
+    if (!r.canceled && r.assets[0]) { setDemo(false); setPhoto({ uri: r.assets[0].uri, width: r.assets[0].width || undefined, height: r.assets[0].height || undefined }); }
   };
   const close = () => (router.canGoBack() ? router.back() : router.replace('/home'));
 
   const showCamera = !cropping && perm?.granted;
   return (
-    <View style={{ flex: 1, backgroundColor: '#08130F' }}>
+    <View style={{ flex: 1, backgroundColor: '#08130F' }} onLayout={(e: LayoutChangeEvent) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       <StatusBar style="light" />
       <LinearGradient colors={['#33433e', '#08130F']} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }} />
       {showCamera && <CameraView ref={cam} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }} facing="back" enableTorch={torch} />}
       {cropping && (photo?.uri ? (
-        <Image source={{ uri: photo.uri }} resizeMode="contain" style={{ position: 'absolute', left: 16, right: 16, top: 150, bottom: 200 }} />
+        <Image source={{ uri: photo.uri }} resizeMode="contain" style={{ position: 'absolute', left: box.x, width: box.width, top: box.y, height: box.height }} />
       ) : <MockPaper />)}
-      {cropping && (
+      {cropping && mode !== 0 && (
         <>
           {/* dim outside the crop frame */}
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: frame.top, backgroundColor: 'rgba(8,10,25,0.62)' }} />
@@ -100,7 +135,7 @@ export default function Scan() {
       <View style={{ position: 'absolute', top: top + 57, left: 0, right: 0, alignItems: 'center' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: C.ink, paddingVertical: 9, paddingHorizontal: 14, borderRadius: 999 }}>
           <Icon name="pencil" size={15} color={C.p300} />
-          <T w={700} s={13} c="#fff" lh={17}>{cropping ? 'Drag the corners around one question' : 'Point at one question and tap the button'}</T>
+          <T w={700} s={13} c="#fff" lh={17}>{cropping ? (mode === 0 ? 'The whole page will be used' : 'Drag the frame around one question') : 'Point at one question and tap the button'}</T>
         </View>
       </View>
       <View style={{ position: 'absolute', bottom: 140, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
@@ -114,13 +149,29 @@ export default function Scan() {
         <Pressable onPress={pick} style={sq}><Icon name="image" size={22} color="#fff" /></Pressable>
         <Pressable testID="scan-shutter" onPress={shoot} style={{ width: 78, height: 78, borderRadius: 39, borderWidth: 4, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
           <Grad style={{ width: 62, height: 62, borderRadius: 31, alignItems: 'center', justifyContent: 'center' }}>
-            {cropping ? <Icon name="check" size={28} sw={3} color="#fff" /> : <Icon name="camera" size={26} color="#fff" />}
+            {busy ? <ActivityIndicator color="#fff" /> : cropping ? <Icon name="check" size={28} sw={3} color="#fff" /> : <Icon name="camera" size={26} color="#fff" />}
           </Grad>
         </Pressable>
         <Pressable onPress={() => router.replace('/answer?type=1')} style={sq}><Icon name="text" size={22} color="#fff" /></Pressable>
       </View>
     </View>
   );
+}
+/** Crops the photo to the frame (or keeps the whole page), shrinks it and returns a JPEG with base64. */
+async function cropPhoto(photo: { uri: string; width?: number; height?: number }, frame: Rect | null, box: Rect) {
+  let w = photo.width, h = photo.height;
+  if (!w || !h) {
+    const s = await new Promise<{ w: number; h: number }>((res, rej) => Image.getSize(photo.uri, (a, b) => res({ w: a, h: b }), rej));
+    w = s.w; h = s.h;
+  }
+  const actions: ImageManipulator.Action[] = [];
+  let outW = w;
+  if (frame) {
+    const crop = frameToCrop(frame, box, w, h);
+    if (crop) { actions.push({ crop }); outW = crop.width; }
+  }
+  if (outW > 1280) actions.push({ resize: { width: 1280 } });
+  return ImageManipulator.manipulateAsync(photo.uri, actions, { compress: 0.7, format: ImageManipulator.SaveFormat.JPEG, base64: true });
 }
 const sq = { width: 48, height: 48, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' } as const;
 

@@ -42,7 +42,7 @@ export default function Group() {
             </View>
           ))}
         </Card>
-        <T s={12} c={C.slate} center style={{ marginTop: 12 }}>Groups only share XP and streaks, never your questions or chats.</T>
+        <T s={12} c={C.slate} center style={{ marginTop: 12 }}>Preview with sample members — real study groups are coming soon. Groups will only share XP and streaks, never your questions or chats.</T>
       </ScrollView>
       <View style={{ position: 'absolute', bottom: 34, left: 20, right: 20 }}>
         <Btn title="Invite friends" icon={<Icon name="plus" size={20} color="#fff" />} iconRight={null} onPress={invite} />

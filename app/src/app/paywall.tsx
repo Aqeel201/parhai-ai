@@ -1,7 +1,7 @@
 // 12 Paywall (UI only: no billing in this preview)
 import { useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Screen, useTopInset } from '@/components/Screen';
 import { T } from '@/components/T';
 import { Icon } from '@/components/Icon';
@@ -13,6 +13,7 @@ import { useSession } from '@/store/session';
 export default function Paywall() {
   const top = useTopInset();
   const { goPro } = useSession();
+  const { limit } = useLocalSearchParams<{ limit?: string }>();
   const [plan, setPlan] = useState<'yearly' | 'monthly'>('yearly');
   const close = () => (router.canGoBack() ? router.back() : router.replace('/home'));
   const start = () => {
@@ -34,6 +35,7 @@ export default function Paywall() {
           <View style={{ width: 64, height: 64, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}><Icon name="crown" size={34} color={C.crown} fill={C.crown} /></View>
           <T w={800} s={30} c="#fff" lh={36} style={{ marginTop: 10, letterSpacing: -0.6 }}>Parhai AI Pro</T>
           <T c="rgba(255,255,255,0.88)" style={{ marginTop: 2 }}>More help, every day</T>
+          {limit ? <T testID="paywall-limit" w={600} s={13} c={C.white} center style={{ marginTop: 8, backgroundColor: 'rgba(0,0,0,0.15)', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 10, overflow: 'hidden' }}>You have used today’s 5 free questions. They come back at midnight (PKT). Quizzes and flashcards stay free.</T> : null}
         </View>
         <Card style={{ marginTop: 22, marginHorizontal: 20, borderRadius: 24, padding: 18, gap: 12 }}>
           {proFeatures.map((f) => (

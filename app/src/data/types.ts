@@ -6,10 +6,10 @@ export type Answer = {
   id: string; question: string; topic: string; tags: string[]; subject: string;
   steps: Step[]; answer: string; check?: string;
   stepsUr?: Step[]; answerUr?: string; checkUr?: string;
-  provider?: string; createdAt?: string;
+  provider?: string; createdAt?: string; sampleOf?: string;
 };
 export type RecentItem = { id: string; title: string; meta: string; subject: string; math?: boolean; answerId: string };
-export type QuizQuestion = { id: string; q: string; options: string[]; correct: number; explain: string; tag: string };
+export type QuizQuestion = { id: string; q: string; options: string[]; correct: number; explain: string; explainUr?: string; tag: string; subject?: string; topic?: string };
 export type Quiz = { topic: string; title: string; exam: string; subject: string; questions: QuizQuestion[] };
 export type Flashcard = { id: string; front: string; rows?: { k: string; v: string }[]; back?: string; tip?: string; example?: string };
 export type Deck = { id: string; title: string; subtitle: string; cards: Flashcard[] };

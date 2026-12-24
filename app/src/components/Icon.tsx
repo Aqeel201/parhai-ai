@@ -50,6 +50,9 @@ export const ICONS = {
   cards: [['r', 3, 6, 14, 15, 2], ['p', 'M7 3h12a2 2 0 0 1 2 2v12']],
   trophy: [['p', 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z'], ['p', 'M17 5h3a3 3 0 0 1-3 4M7 5H4a3 3 0 0 0 3 4']],
   plus: [['p', 'M12 5v14M5 12h14']],
+  info: [['c', 12, 12, 10], ['p', 'M12 16v-4M12 8h.01']],
+  trash: [['p', 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6']],
+  link: [['p', 'M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6']],
   google: [],
 } satisfies Record<string, El[]>;
 export type IconName = keyof typeof ICONS;

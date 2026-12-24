@@ -1,6 +1,6 @@
 // 07 AI answer (steps, EN / Urdu toggle)
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { Screen, useBottomInset } from '@/components/Screen';
@@ -12,6 +12,8 @@ import { api, ApiError } from '@/api/client';
 import type { Answer } from '@/data/types';
 import { useSession } from '@/store/session';
 import { pendingScan } from '@/utils';
+import { haptic } from '@/haptics';
+import { bankBySubject } from '@/data/bank';
 
 export default function AnswerScreen() {
   const p = useLocalSearchParams<{ id?: string; q?: string; scan?: string; type?: string }>();
@@ -24,13 +26,15 @@ export default function AnswerScreen() {
   const [typed, setTyped] = useState('');
   const [follow, setFollow] = useState('');
   const [speaking, setSpeaking] = useState(false);
+  const [scanUri] = useState<string | undefined>(() => (p.scan ? pendingScan.uri : undefined));
 
   const run = async (input: { text?: string; imageBase64?: string }) => {
-    if (!s.consumeQuestion()) { router.replace('/paywall'); return; }
+    if (!s.consumeQuestion()) { haptic.warn(); router.replace({ pathname: '/paywall', params: { limit: '1' } }); return; }
     setLoading(true); setErr('');
     try {
       const a = await api.ask({ ...input, lang: s.prefs.lang });
-      setAns(a); s.addHistory(a);
+      const full = { ...a, createdAt: a.createdAt ?? new Date().toISOString() };
+      setAns(full); s.addHistory(full); haptic.success();
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : 'Could not get an answer. Check your internet and try again.');
     } finally { setLoading(false); }
@@ -39,6 +43,7 @@ export default function AnswerScreen() {
     if (ans) return;
     if (p.q) run({ text: p.q });
     else if (p.scan) { const b = pendingScan.base64; pendingScan.base64 = undefined; run(b ? { imageBase64: b } : { text: 'Differentiate y = x² sin x' }); }
+    else if (!p.type && p.id) setErr('This answer is no longer on this phone.');
     return () => { Speech.stop(); };
   }, []);
 
@@ -88,9 +93,13 @@ export default function AnswerScreen() {
         {ans && !loading && (
           <>
             <Card style={{ padding: 12, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <View style={{ width: 54, height: 44, borderRadius: 10, backgroundColor: '#FBFAF6', borderWidth: 1, borderColor: C.line, padding: 4, overflow: 'hidden' }}>
-                <T s={7} lh={10} c="#555" style={{ fontFamily: F.math }}>{ans.question}</T>
-              </View>
+              {scanUri ? (
+                <Image testID="answer-scan-thumb" source={{ uri: scanUri }} resizeMode="cover" style={{ width: 54, height: 44, borderRadius: 10, borderWidth: 1, borderColor: C.line, backgroundColor: '#FBFAF6' }} />
+              ) : (
+                <View style={{ width: 54, height: 44, borderRadius: 10, backgroundColor: '#FBFAF6', borderWidth: 1, borderColor: C.line, padding: 4, overflow: 'hidden' }}>
+                  <T s={7} lh={10} c="#555" style={{ fontFamily: F.math }}>{ans.question}</T>
+                </View>
+              )}
               <View style={{ flex: 1 }}>
                 <T w={700} s={16} math numberOfLines={2}>{ans.question}</T>
                 <Row gap={8} style={{ marginTop: 4, flexWrap: 'wrap' }}>
@@ -99,6 +108,12 @@ export default function AnswerScreen() {
                 </Row>
               </View>
             </Card>
+            {ans.sampleOf ? (
+              <View testID="answer-sample-note" style={{ marginTop: 10, borderRadius: 14, backgroundColor: C.gold50, paddingVertical: 10, paddingHorizontal: 12, flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                <Icon name="info" size={18} color={C.amberDark} />
+                <T s={12} c={C.ink7} style={{ flex: 1 }}>Offline demo: showing the closest worked example — “{ans.sampleOf}”. Live AI answers need the Parhai AI server.</T>
+              </View>
+            ) : null}
             <Row between style={{ marginTop: 14, marginBottom: 10 }}>
               <Row gap={8}><Icon name="spark" size={20} color={C.p} /><T w={700} s={17}>Step by step</T></Row>
               <View style={{ flexDirection: 'row', backgroundColor: '#fff', borderRadius: 10, padding: 3, boxShadow: '0px 2px 10px rgba(15,42,34,0.06)' }}>
@@ -108,7 +123,7 @@ export default function AnswerScreen() {
             </Row>
             <Card style={{ borderRadius: 20, paddingTop: 16, paddingHorizontal: 16, paddingBottom: 6 }}>
               {steps.map((st, k) => (
-                <View key={k} style={{ flexDirection: 'row', gap: 12 }}>
+                <View key={k} style={{ flexDirection: lang === 'ur' ? 'row-reverse' : 'row', gap: 12 }}>
                   <View style={{ alignItems: 'center' }}>
                     <View style={{ width: 28, height: 28, borderRadius: 9, backgroundColor: C.p50, alignItems: 'center', justifyContent: 'center' }}><T w={800} s={14} c={C.p}>{k + 1}</T></View>
                     <View style={{ flex: 1, width: 2, backgroundColor: C.p100, marginVertical: 4 }} />
@@ -120,15 +135,15 @@ export default function AnswerScreen() {
                   </View>
                 </View>
               ))}
-              <View style={{ marginTop: 2, marginBottom: 10, marginLeft: 40, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, backgroundColor: C.mint50, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={{ marginTop: 2, marginBottom: 10, marginLeft: lang === 'ur' ? 0 : 40, marginRight: lang === 'ur' ? 40 : 0, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14, backgroundColor: C.mint50, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 <Icon name="check" size={20} sw={3} color={C.mint} />
-                <View style={{ flex: 1 }}><Cap c={C.mint}>Answer</Cap><T w={700} s={16} math>{final}</T></View>
+                <View style={{ flex: 1 }}><Cap c={C.mint} style={lang === 'ur' ? { textAlign: 'right' } : undefined}>{lang === 'ur' ? 'جواب' : 'Answer'}</Cap><T w={700} s={16} math={lang !== 'ur' || !/[\u0600-\u06FF]/.test(final)} urdu={lang === 'ur' && /[\u0600-\u06FF]/.test(final)}>{final}</T></View>
               </View>
             </Card>
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
               <Action icon="spark" color={C.p} label="Explain simpler" onPress={() => router.push({ pathname: '/chat', params: { first: 'Explain this more simply please', topic: ans.topic } })} />
               <Action icon="volume" color={C.sky} label={speaking ? 'Stop' : 'Read aloud'} onPress={speak} />
-              <Action icon="target" color={C.mint} label="Practise similar" onPress={() => router.push({ pathname: '/quiz', params: { topic: ans.subject === 'biology' ? 'mdcat-biology' : ans.subject === 'physics' ? 'ecat-physics' : 'mdcat-chemistry' } })} />
+              <Action icon="target" color={C.mint} label="Practise similar" onPress={() => router.push({ pathname: '/quiz', params: { topic: bankBySubject[ans.subject] ? ans.subject : 'daily' } })} />
             </View>
             {check ? (
               <View style={{ marginTop: 12, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.p300, backgroundColor: C.p50, paddingVertical: 12, paddingHorizontal: 14, flexDirection: 'row', gap: 12, alignItems: 'center' }}>

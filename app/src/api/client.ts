@@ -1,6 +1,7 @@
 // API client: talks to the Parhai AI server when EXPO_PUBLIC_API_URL is set, otherwise
 // (or when the server cannot be reached) it answers from the local mock layer.
 import * as mock from '@/data/mock';
+import { buildQuiz, deckById, deckBank } from '@/data/bank';
 import type { Answer, Deck, Lang, Progress, Quiz, Subject, User } from '@/data/types';
 
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL || '').replace(/\/$/, '');
@@ -64,11 +65,17 @@ export const api = {
   async ask(input: { text?: string; imageBase64?: string; lang?: Lang; subject?: string }): Promise<Answer> {
     return withFallback(
       () => call<{ answer: Answer }>('/api/ask', { method: 'POST', body: JSON.stringify(input) }, 45000).then((r) => r.answer),
-      () => mock.mockAnswerFor(input.text || (input.imageBase64 ? 'Differentiate y = x² sin x' : '')),
+      () => {
+        if (input.text) return mock.mockAnswerFor(input.text);
+        // Offline mode cannot read photos: show a worked example and say so.
+        const a = mock.mockAnswerFor('Differentiate y = x² sin x');
+        return { ...a, question: 'Scanned question (offline demo)', tags: [a.tags[0], 'Sample answer · offline'], sampleOf: a.question };
+      },
     ).then(async (a) => { if (isMockMode()) await delay(700); return a; });
   },
-  quiz: (topic: string): Promise<Quiz> => withFallback(() => call<{ quiz: Quiz }>(`/api/quiz/${encodeURIComponent(topic)}`).then((r) => r.quiz), () => mock.quizzes[topic] ?? mock.quizzes['mdcat-biology']),
-  flashcards: (deck: string): Promise<Deck> => withFallback(() => call<{ deck: Deck }>(`/api/flashcards/${encodeURIComponent(deck)}`).then((r) => r.deck), () => mock.decks[deck] ?? mock.decks.hybridisation),
+  // Quizzes and flashcards always come from the offline content bank on the phone (works without internet).
+  quiz: async (topic: string, opts?: { seed?: string; exam?: string }): Promise<Quiz> => buildQuiz(topic, opts),
+  flashcards: async (deck: string): Promise<Deck> => deckById(deck) ?? deckBank[0],
   progress: (): Promise<Progress> => withFallback(() => call<{ progress: Progress }>('/api/progress').then((r) => r.progress), () => mock.progress),
 };
 

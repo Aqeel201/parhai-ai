@@ -9,14 +9,14 @@ import { Badge, Card, Grad, IconBtn, Row, Toggle, Cap } from '@/components/ui';
 import { C } from '@/theme';
 import { levels, langOptions } from '@/data/mock';
 import { useSession } from '@/store/session';
-import { initials } from '@/utils';
 import type { Lang } from '@/data/types';
+import { appVersion, initials } from '@/utils';
 
 const LANG_LABEL: Record<Lang, string> = { en: 'English', ur: 'اردو', roman: 'Roman Urdu', mix: 'English + اردو' };
 const REMINDERS = ['6:00 PM', '7:00 PM', '8:00 PM', '9:00 PM', 'Off'];
 
 export default function Profile() {
-  const { user, prefs, setPrefs, signOut } = useSession();
+  const { user, prefs, setPrefs, signOut, streak, resetStats } = useSession();
   const level = levels.find((l) => l.id === prefs.level)?.title ?? 'Entry test prep';
   const isPro = user?.plan === 'pro';
   const cycleLang = () => { const ids = langOptions.map((o) => o.id); setPrefs({ lang: ids[(ids.indexOf(prefs.lang) + 1) % ids.length] }); };
@@ -29,11 +29,11 @@ export default function Profile() {
         <Card style={{ marginTop: 14, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <Grad style={{ width: 58, height: 58, borderRadius: 19, alignItems: 'center', justifyContent: 'center' }}><T w={800} s={20} c="#fff">{initials(user?.name)}</T></Grad>
           <View style={{ flex: 1 }}>
-            <T w={700} s={17}>{user?.name ?? 'Ayesha Khan'}</T>
+            <T w={700} s={17}>{user?.name ?? 'Student'}</T>
             <T s={13} c={C.slate}>{level} · {prefs.exam} 2027</T>
             <Row gap={8} style={{ marginTop: 6 }}>
               <Badge label={isPro ? 'Pro plan' : 'Free plan'} bg={isPro ? C.p50 : C.bg} fg={isPro ? C.p : C.slate} />
-              <Badge label="12 days" bg={C.amber50} fg={C.amberDark} icon={<Icon name="flame" size={12} color={C.amber} />} />
+              <Badge label={`${streak} day${streak === 1 ? '' : 's'}`} bg={C.amber50} fg={C.amberDark} icon={<Icon name="flame" size={12} color={C.amber} />} />
             </Row>
           </View>
         </Card>
@@ -57,9 +57,11 @@ export default function Profile() {
         <Card style={{ padding: 0, borderRadius: 18, overflow: 'hidden' }}>
           <Item icon="users" fg="#FF9F1C" bg="#FFF4E0" label="Study group" value="MDCAT 2027" onPress={() => router.push('/group')} />
           <Item icon="shield" fg="#0E9F6E" bg="#EEFBF5" label="Privacy & AI data" onPress={() => router.push('/privacy')} />
+          <Item icon="info" fg="#2D9CDB" bg="#E8F4FB" label="About Parhai AI" value={`v${appVersion()}`} onPress={() => router.push('/about')} testID="profile-about" />
+          <Item icon="refresh" fg="#FF9F1C" bg="#FFF4E0" label="Reset study progress" onPress={() => (Platform.OS === 'web' ? resetStats() : Alert.alert('Reset progress?', 'Streak, scores and flashcard progress on this phone will be cleared.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Reset', style: 'destructive', onPress: resetStats }]))} />
           <Item icon="logout" fg="#F04F5E" bg="#FDECEE" label="Sign out" danger last onPress={() => (Platform.OS === 'web' ? doSignOut() : Alert.alert('Sign out?', 'You can sign back in any time.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: doSignOut }]))} testID="signout" />
         </Card>
-        <T s={11} c={C.slate3} center style={{ marginTop: 16 }}>Parhai AI 0.1.0 · UI preview · Har sawal, asaan jawab</T>
+        <T s={11} c={C.slate3} center style={{ marginTop: 16 }}>Parhai AI {appVersion()} · Har sawal, asaan jawab</T>
       </ScrollView>
     </Screen>
   );
@@ -69,7 +71,7 @@ function Item({ icon, fg, bg, label, value, right, onPress, last, danger, urduVa
   icon: IconName; fg: string; bg: string; label: string; value?: string; right?: ReactNode; onPress?: () => void; last?: boolean; danger?: boolean; urduValue?: boolean; testID?: string;
 }) {
   return (
-    <Pressable testID={testID} onPress={onPress} style={({ pressed }) => [{ height: 48, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: last ? 0 : 1, borderBottomColor: C.line, backgroundColor: pressed && onPress ? C.bg : '#fff' }]}>
+    <Pressable testID={testID} onPress={onPress} style={({ pressed }) => [{ height: 48, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: last ? 0 : 1, borderBottomColor: C.line, backgroundColor: pressed && onPress ? C.bg : C.white }]}>
       <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={18} color={fg} /></View>
       <T w={600} s={15} c={danger ? C.coral : C.ink} style={{ flex: 1 }}>{label}</T>
       {value ? <T w={urduValue ? 600 : 500} s={13} c={C.slate} lh={urduValue ? 22 : 17}>{value}</T> : null}

@@ -8,7 +8,8 @@ import { T } from '@/components/T';
 import { Icon } from '@/components/Icon';
 import { Chip, Grad, IconBtn, Logo, Row } from '@/components/ui';
 import { C, F, shadow } from '@/theme';
-import { chatReplies, chatSeed } from '@/data/mock';
+import { chatReplies, chatSeed, mockChatReply } from '@/data/mock';
+import { haptic } from '@/haptics';
 import type { ChatMsg } from '@/data/types';
 import { api, isMockMode } from '@/api/client';
 
@@ -18,7 +19,7 @@ export default function Chat() {
   const p = useLocalSearchParams<{ first?: string; topic?: string }>();
   const bottom = useBottomInset();
   const [msgs, setMsgs] = useState<ChatMsg[]>(p.first ? [] : chatSeed);
-  const [text, setText] = useState('3x² cos x − x³ sin x?');
+  const [text, setText] = useState(p.first ? '' : '3x² cos x − x³ sin x?');
   const [urdu, setUrdu] = useState(false);
   const [typing, setTyping] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -31,14 +32,17 @@ export default function Chat() {
     else if (/example/.test(low)) out = { id: 'a' + Date.now(), from: 'ai', text: chatReplies.example };
     else if (/quiz/.test(low)) out = { id: 'a' + Date.now(), from: 'ai', text: chatReplies.quiz };
     else if (/3x².*cos x.*x³.*sin x/.test(q.replace(/\s/g, ' '))) out = { id: 'a' + Date.now(), from: 'ai', text: chatReplies.correct };
-    else if (urdu || /urdu/.test(low)) out = { id: 'a' + Date.now(), from: 'ai', urdu: true, text: URDU_REPLY };
+    else if (/urdu/.test(low) || (urdu && !mockChatReply(q, true))) out = { id: 'a' + Date.now(), from: 'ai', urdu: true, text: URDU_REPLY };
     else if (!isMockMode()) {
       try {
         const a = await api.ask({ text: q });
         out = { id: 'a' + Date.now(), from: 'ai', text: `${a.steps.map((s, i) => `${i + 1}. ${s.title}${s.math ? ': ' + s.math : s.text ? ': ' + s.text : ''}`).join('\n')}\n**Answer:** ${a.answer}` };
       } catch { out = { id: 'a' + Date.now(), from: 'ai', text: chatReplies.default }; }
-    } else out = { id: 'a' + Date.now(), from: 'ai', text: chatReplies.default };
-    setTimeout(() => { setMsgs((m) => [...m, out]); setTyping(false); }, isMockMode() ? 600 : 0);
+    } else {
+      const m = mockChatReply(q, urdu);
+      out = m ? { id: 'a' + Date.now(), from: 'ai', text: m, urdu } : { id: 'a' + Date.now(), from: 'ai', text: chatReplies.default };
+    }
+    setTimeout(() => { setMsgs((m) => [...m, out]); setTyping(false); haptic.light(); }, isMockMode() ? 600 : 0);
   };
   const send = (q?: string) => {
     const t = (q ?? text).trim();
