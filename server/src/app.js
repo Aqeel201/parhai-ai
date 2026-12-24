@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken';
 import { rateLimit } from 'express-rate-limit';
 import { subjects, quizzes, decks, demoProgress } from './content.js';
 import { redact } from './redact.js';
+import { detectLiveExamCheating, cheatingRefusal } from './guard.js';
 import { mockProvider } from './providers/index.js';
 
 export function ageFromDob(dob, now = new Date()) {
@@ -75,6 +76,7 @@ export function createApp({ store, provider = mockProvider, jwtSecret, fallbackT
     if (!text && !imageBase64) return res.status(400).json({ error: 'Send a question as text or a photo.' });
     if (text && String(text).length > 4000) return res.status(400).json({ error: 'Question is too long.' });
     if (imageBase64 && (typeof imageBase64 !== 'string' || imageBase64.length * 0.75 > MAX_IMAGE_BYTES)) return res.status(413).json({ error: 'Photo is too large.' });
+    if (text && detectLiveExamCheating(text).blocked) return res.json({ answer: cheatingRefusal(text), refused: true, blocked: 'live-exam' });
     const clean = text ? redact(String(text), req.user ? [req.user.name] : []) : undefined;
     const img = imageBase64 ? String(imageBase64).replace(/^data:[^;]+;base64,/, '') : undefined;
     try {

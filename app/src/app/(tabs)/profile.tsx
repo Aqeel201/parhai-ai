@@ -64,6 +64,7 @@ export default function Profile() {
           <Item icon="shield" fg="#0E9F6E" bg="#EEFBF5" label="Privacy & AI data" onPress={() => router.push('/privacy')} />
           <Item icon="info" fg="#2D9CDB" bg="#E8F4FB" label="About Parhai AI" value={`v${appVersion()}`} onPress={() => router.push('/about')} testID="profile-about" />
           <Item icon="refresh" fg="#FF9F1C" bg="#FFF4E0" label="Reset study progress" onPress={() => (Platform.OS === 'web' ? resetStats() : Alert.alert('Reset progress?', 'Streak, scores and flashcard progress on this phone will be cleared.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Reset', style: 'destructive', onPress: resetStats }]))} />
+          <Item icon="trash" fg="#F04F5E" bg="#FDECEE" label="Delete account" onPress={() => router.push('/delete-account')} testID="profile-delete" />
           <Item icon="logout" fg="#F04F5E" bg="#FDECEE" label="Sign out" danger last onPress={() => (Platform.OS === 'web' ? doSignOut() : Alert.alert('Sign out?', 'You can sign back in any time.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: doSignOut }]))} testID="signout" />
         </Card>
         <T s={11} c={C.slate3} center style={{ marginTop: 16 }}>Parhai AI {appVersion()} · Har sawal, asaan jawab</T>

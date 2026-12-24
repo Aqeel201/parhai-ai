@@ -1,5 +1,5 @@
 // 07 AI answer (steps, EN / Urdu toggle)
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Speech from 'expo-speech';
@@ -16,6 +16,7 @@ import { haptic } from '@/haptics';
 import { bankBySubject } from '@/data/bank';
 import { isMockMode } from '@/api/client';
 import { answerSource, AI_LABEL } from '@/logic/label';
+import { friendlyError } from '@/logic/errors';
 
 export default function AnswerScreen() {
   const p = useLocalSearchParams<{ id?: string; q?: string; scan?: string; type?: string }>();
@@ -31,9 +32,12 @@ export default function AnswerScreen() {
   const [refused, setRefused] = useState(false);
   const [scanUri] = useState<string | undefined>(() => (p.scan ? pendingScan.uri : undefined));
 
+  const last = useRef<{ text?: string; imageBase64?: string } | null>(null);
+  const [canRetry, setCanRetry] = useState(false);
   const run = async (input: { text?: string; imageBase64?: string }) => {
+    last.current = input;
     if (!s.canAsk()) { haptic.warn(); router.replace({ pathname: '/paywall', params: { limit: '1' } }); return; }
-    setLoading(true); setErr('');
+    setLoading(true); setErr(''); setCanRetry(false);
     try {
       const r = await api.askFull({ ...input, lang: s.prefs.lang });
       const a = r.answer;
@@ -43,7 +47,8 @@ export default function AnswerScreen() {
       setAns(full); s.addHistory(full); haptic.success();
     } catch (e) {
       if (e instanceof ApiError && e.status === 429 && /free questions/.test(e.message)) { s.noteAsked({ remaining: 0 }); router.replace({ pathname: '/paywall', params: { limit: '1' } }); return; }
-      setErr(e instanceof ApiError ? e.message : 'Could not get an answer. Check your internet and try again.');
+      const f = friendlyError(e);
+      setErr(f.message); setCanRetry(f.retry); haptic.warn();
     } finally { setLoading(false); }
   };
   useEffect(() => {
@@ -93,8 +98,9 @@ export default function AnswerScreen() {
         )}
         {err ? (
           <Card style={{ borderRadius: 20 }}>
-            <T w={700} c={C.coral}>{err}</T>
-            <Btn kind="soft" title="Go back" style={{ marginTop: 12 }} onPress={back} />
+            <T testID="answer-error" w={700} c={C.coral}>{err}</T>
+            {canRetry && last.current ? <Btn testID="answer-retry" title="Try again" icon={<Icon name="refresh" size={18} color="#fff" />} iconRight={null} style={{ marginTop: 12 }} onPress={() => last.current && run(last.current)} /> : null}
+            <Btn kind="soft" title="Go back" style={{ marginTop: 10 }} onPress={back} />
           </Card>
         ) : null}
         {ans && !loading && (
@@ -131,6 +137,7 @@ export default function AnswerScreen() {
               <View testID="answer-sample-note" style={{ marginTop: 10, borderRadius: 14, backgroundColor: C.gold50, paddingVertical: 10, paddingHorizontal: 12, flexDirection: 'row', gap: 8, alignItems: 'center' }}>
                 <Icon name="info" size={18} color={C.amberDark} />
                 <T s={12} c={C.ink7} style={{ flex: 1 }}>Sample answer: live AI could not be reached (offline or busy), so this is the closest worked example saved on your phone.</T>
+                {last.current ? <Pressable testID="answer-retry-live" onPress={() => last.current && run(last.current)} hitSlop={6} style={{ paddingVertical: 6, paddingHorizontal: 10, borderRadius: 10, backgroundColor: '#fff' }}><T w={700} s={12} c={C.p}>Retry</T></Pressable> : null}
               </View>
             ) : null}
             <Row between style={{ marginTop: 14, marginBottom: 10 }}>

@@ -30,6 +30,8 @@ type Ctx = Omit<State, 'stats'> & {
   refreshUsage: () => void;
   syncNow: () => Promise<void>;
   signOut: () => void;
+  /** After account deletion: removes everything this app saved on the phone. */
+  wipeAll: () => Promise<void>;
   updateUser: (u: Partial<User>) => void;
   setPrefs: (p: Partial<Prefs>) => void;
   /** Uses one free question for today (always true on Pro). False when today's 5 are used up. */
@@ -193,6 +195,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       refreshUsage,
       syncNow,
       signOut: () => { setToken(null); pulled.current = null; setS((p) => ({ ...p, token: null, user: null, serverLeft: null })); },
+      wipeAll: async () => {
+        setToken(null); pulled.current = null;
+        await AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});
+        setS({ ...initial, ready: true, onboarded: true });
+      },
       updateUser: (u) => setS((p) => ({ ...p, user: p.user ? { ...p.user, ...u } : p.user })),
       setPrefs: (pr) => setS((p) => ({ ...p, prefs: { ...p.prefs, ...pr } })),
       consumeQuestion: () => {

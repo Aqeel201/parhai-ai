@@ -2,10 +2,11 @@
 import { subjects, quizzes, decks, demoProgress } from '../../server/src/content.js';
 import { redact } from '../../server/src/redact.js';
 import { mockProvider } from '../../server/src/providers/mock.js';
+import { detectLiveExamCheating, cheatingRefusal } from '../../server/src/guard.js';
 import { signJwt, verifyJwt, hashPassword, checkPassword, sha256Hex } from './crypto.js';
 import { SYNC_KEYS, MAX_SYNC_BYTES, MAX_GROUP_MEMBERS, MAX_GROUPS_PER_USER, makeCode, normalizeCode, isCode, pkWeek, weekXpFromStats, isRefusal, displayNameOf } from './features.js';
 
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
 export function ageFromDob(dob, now = new Date()) {
@@ -192,6 +193,19 @@ export function createApp({ store, provider, jwtSecret, dailyFree = 5, globalDai
         return json({ error: 'Not found' }, 404);
       }
 
+      // ---------- account deletion (Play policy): in the app (signed in + password) or on the website (email + password) ----------
+      if (req.method === 'POST' && path === '/api/account/delete') {
+        if (!authLimiter('d:' + ipOf(req))) return json({ error: 'Too many tries, please wait a minute.' }, 429);
+        const b = (await readJson(req)) || {};
+        let { user, bad } = await userFrom(req);
+        if (!user && b.email) user = await store.findByEmail(String(b.email).trim());
+        if (!user) return json({ error: bad ? 'Session expired, please sign in again' : 'No account found with this email.', code: 'no_account' }, bad ? 401 : 404);
+        if (!(await checkPassword(String(b.password || ''), user.passwordHash))) return json({ error: 'Wrong password. Your account was not deleted.', code: 'wrong_password' }, 403);
+        if (b.confirm !== 'DELETE') return json({ error: 'Type DELETE to confirm.' }, 400);
+        const removed = await store.deleteUser(user.id);
+        return json({ ok: true, deleted: true, removed });
+      }
+
       // ---------- answer feedback (no account id, email or IP stored) ----------
       if (req.method === 'POST' && path === '/api/feedback') {
         if (!authLimiter('f:' + ipOf(req))) return json({ error: 'Too many reports, please wait a minute.' }, 429);
@@ -225,6 +239,10 @@ export function createApp({ store, provider, jwtSecret, dailyFree = 5, globalDai
         const day = pkDay();
         const key = user ? 'u:' + user.id : 'ip:' + (await sha256Hex(ip)).slice(0, 24);
         const used = await store.usage(key, day);
+        // Live-exam cheating: refuse kindly without calling the AI and without using a free question.
+        if (text && detectLiveExamCheating(text).blocked) {
+          return json({ answer: cheatingRefusal(text), redacted: false, fallback: false, refused: true, blocked: 'live-exam', limit: dailyFree, remaining: Math.max(0, dailyFree - used) });
+        }
         if (used >= dailyFree) return json({ error: `You have used your ${dailyFree} free questions for today. They reset at midnight (Pakistan time).`, limit: true, remaining: 0 }, 429);
         const clean = text ? redact(String(text), user ? [user.name] : []) : undefined;
         const img = imageBase64 ? String(imageBase64).replace(/^data:[^;]+;base64,/, '') : undefined;

@@ -23,9 +23,9 @@ export function Card({ style, children, onPress }: { style?: VS; children?: Reac
 }
 
 export function Btn({ title, kind = 'primary', onPress, icon, iconRight = 'chev', style, disabled, testID }: {
-  title?: string; kind?: 'primary' | 'ghost' | 'soft'; onPress?: () => void; icon?: ReactNode; iconRight?: IconName | null; style?: VS; disabled?: boolean; testID?: string;
+  title?: string; kind?: 'primary' | 'ghost' | 'soft' | 'danger'; onPress?: () => void; icon?: ReactNode; iconRight?: IconName | null; style?: VS; disabled?: boolean; testID?: string;
 }) {
-  const fg = kind === 'primary' ? C.white : kind === 'soft' ? C.p600 : C.ink;
+  const fg = kind === 'primary' || kind === 'danger' ? C.white : kind === 'soft' ? C.p600 : C.ink;
   const inner = (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, height: 54 }}>
       {icon}
@@ -37,6 +37,8 @@ export function Btn({ title, kind = 'primary', onPress, icon, iconRight = 'chev'
     <Pressable testID={testID} onPress={disabled ? undefined : () => { haptic.tap(); onPress?.(); }} style={({ pressed }) => [{ borderRadius: 16, opacity: disabled ? 0.5 : pressed ? 0.88 : 1 }, style]}>
       {kind === 'primary' ? (
         <Grad style={[{ borderRadius: 16 }, shadow.raised]}>{inner}</Grad>
+      ) : kind === 'danger' ? (
+        <View style={{ borderRadius: 16, backgroundColor: C.coral }}>{inner}</View>
       ) : (
         <View style={{ borderRadius: 16, backgroundColor: kind === 'soft' ? C.p50 : C.white, borderWidth: kind === 'ghost' ? 1.5 : 0, borderColor: C.line }}>{inner}</View>
       )}

@@ -1,0 +1,45 @@
+Parhai AI — Har sawal, asaan jawab.
+
+Preparing for MDCAT, ECAT or another entry test? Stuck on a BS assignment? Take a photo of a question or type it, and Parhai AI explains it step by step in simple English, with Urdu whenever you need it. Built for students in Pakistan aged 18 and over: FSc and A Level graduates preparing for entry tests, university (BS) students, and CSS / PPSC candidates.
+
+HOW IT WORKS
+1. Snap a photo of the question or type it.
+2. Crop to one question. Parhai AI reads printed and clear handwritten text.
+3. Get a clear, step-by-step explanation with the final answer and a quick way to check it.
+4. Tap "Explain simpler", ask a follow-up, or practise similar MCQs.
+
+FOR YOUR EXAM OR DEGREE
+• MDCAT: Biology, Chemistry, Physics, English and logical reasoning
+• ECAT and NUST NET: Maths, Physics, Chemistry and English
+• NTS and other university entry tests
+• University (BS): calculus, physics and more
+• CSS and PPSC: general knowledge and English MCQ practice
+
+FEATURES
+• Photo and typed question solver with step-by-step explanations
+• English and Urdu explanations, one tap to switch
+• "Explain simpler" and follow-up questions
+• Read aloud: listen to the explanation
+• 160+ original MDCAT / ECAT style MCQs with the reason behind every option, and they work offline
+• Timed mock tests and a daily MDCAT mix
+• Smart flashcards with spaced repetition
+• Daily streaks, XP and accuracy by subject
+• Study groups: invite friends with a code and compare weekly XP
+• Your progress is backed up to your account, so it comes back on a new phone
+
+LEARN, DON'T JUST MEMORISE
+Parhai AI shows the method behind every answer so you can learn it. It is a study partner for practice and revision. It will not help during a live exam or test.
+
+FREE
+5 AI questions every day, free. Quizzes, flashcards, progress and study groups are free. A Pro plan is planned for later.
+
+PRIVACY AND AI
+• For users aged 18 and over
+• Answers are written by AI (open models on Cloudflare Workers AI). Every live answer is labelled "AI answer – check it yourself", and you can report a wrong answer
+• Question photos are not stored on our server
+• Do not include personal details such as your name, phone number or CNIC in a question
+• We never sell your data, and you can delete your account at any time in the app or on our website
+
+AI can make mistakes, so always check important work with your textbook or teacher.
+
+Download Parhai AI and make every sawal asaan.

@@ -6,7 +6,7 @@
 
 **Parhai AI** is an AI study helper for students **aged 18+ in Pakistan** preparing for **MDCAT, ECAT, NUST NET, NTS**, university **BS** courses and **CSS / PPSC**. Snap or type a question and get a clear, step-by-step explanation in **English, Urdu or Roman Urdu**, then practise with MCQs, mock tests and flashcards and track your streak with friends in a study group.
 
-> **Status: v0.4.0 — account sync + real study groups.** Your progress backs up to your account and restores on a new phone; create or join study groups with a 6-letter code and compete on weekly XP. **AI answers are LIVE.** Type or snap a question and get a real step-by-step answer from **Cloudflare Workers AI** (Gemma 4 vision model, Mistral Small backup) through our free Cloudflare Worker API: `https://parhai-ai-api.parhai-ai.workers.dev`. Answers are labelled **"AI answer – check it yourself"**. 5 free questions a day (resets at midnight PKT). Offline, the app still works with its saved content: **164 original MCQs**, **7 flashcard decks** with spaced repetition and **24 worked examples** (shown as clearly-labelled samples). No payments are live.
+> **Status: v0.5.0 — exam-honesty filter, account deletion, crash safety, Play Store prep (AAB).** v0.4.0 added account sync + real study groups. Your progress backs up to your account and restores on a new phone; create or join study groups with a 6-letter code and compete on weekly XP. **AI answers are LIVE.** Type or snap a question and get a real step-by-step answer from **Cloudflare Workers AI** (Gemma 4 vision model, Mistral Small backup) through our free Cloudflare Worker API: `https://parhai-ai-api.parhai-ai.workers.dev`. Answers are labelled **"AI answer – check it yourself"**. 5 free questions a day (resets at midnight PKT). Offline, the app still works with its saved content: **164 original MCQs**, **7 flashcard decks** with spaced repetition and **24 worked examples** (shown as clearly-labelled samples). No payments are live.
 
 **Download APK (always the newest):** [ParhaiAI.apk](https://github.com/Aqeel201/parhai-ai/releases/latest/download/ParhaiAI.apk) · all builds on [Releases](https://github.com/Aqeel201/parhai-ai/releases) (Android 7+).
 
@@ -98,6 +98,13 @@ Original design files: [`docs/screenshots/design/`](docs/screenshots/design).
 - [x] **Change password** in Profile (signed in)
 - [x] Tests: worker 32, app 55, server 26 (all in CI)
 
+### Done in v0.5.0
+- [x] **Live-exam cheating filter** on the server (English, Roman Urdu, Urdu script: "paper chal raha", "exam going on", "invigilator is coming", "jaldi batao paper", "امتحان جاری"…): refuses kindly **without calling the AI and without using a free question**; stricter exam-honesty rule in the system prompt. Live-tested: 5/5 cheating prompts blocked, 5/5 normal questions answered
+- [x] **Delete account** in the app (Profile → Delete account: password + type DELETE) deletes the account and all D1 data (sync data, weekly XP, group memberships, usage) and wipes the phone; same from the web at https://aqeel201.github.io/parhai-ai-website/delete-account/ (email + password) — required by Google Play. API: `POST /api/account/delete`
+- [x] **Crash safety:** friendly crash screen (Try again / Go to Home) via expo-router `ErrorBoundary` + an app-wide error boundary; network timeouts and no-internet errors shown as clear messages; **Try again** button on a failed answer and **Retry** on offline/busy sample answers
+- [x] **Play Store prep (nothing submitted):** signed **AAB** built by CI next to the APK; draft Data safety, IARC content rating, target audience 18+, store listing and 8 phone screenshots (1080×2400) in [`docs/play-store/`](docs/play-store/)
+- [x] Tests: worker 76, app 65, server 27 (all in CI)
+
 ### To do (roadmap)
 - [ ] **Forgot password by email** (needs a mail service; not possible on the free setup yet; users can change their password when signed in)
 - [ ] Real Google sign-in (button currently signs in with email flow)
@@ -105,7 +112,7 @@ Original design files: [`docs/screenshots/design/`](docs/screenshots/design).
 - [ ] Group admin tools (remove a member, rename group)
 - [ ] Google Play Billing for Pro; web checkout (JazzCash / Easypaisa) later
 - [ ] Push reminders (daily study reminder)
-- [ ] Play Store listing (target audience 18+, restrict minor access)
+- [ ] Play developer account + closed test (owner action; listing drafts ready in `docs/play-store/`)
 
 ---
 
@@ -167,7 +174,7 @@ cd app
 ./scripts/build-apk.sh    # needs JDK 17 + Android SDK
 ```
 
-Release signing reads Gradle properties `PARHAI_STORE_FILE`, `PARHAI_STORE_PASSWORD`, `PARHAI_KEY_ALIAS`, `PARHAI_KEY_PASSWORD` (put them in `~/.gradle/gradle.properties`). Without them the APK is signed with the debug key. In GitHub Actions the **Android APK** workflow reads the repository secrets `PARHAI_KEYSTORE_B64`, `PARHAI_STORE_PASSWORD`, `PARHAI_KEY_ALIAS`, `PARHAI_KEY_PASSWORD`. The keystore itself is never committed.
+Release signing reads Gradle properties `PARHAI_STORE_FILE`, `PARHAI_STORE_PASSWORD`, `PARHAI_KEY_ALIAS`, `PARHAI_KEY_PASSWORD` (put them in `~/.gradle/gradle.properties`). Without them the APK is signed with the debug key. In GitHub Actions the **Android APK** workflow reads the repository secrets `PARHAI_KEYSTORE_B64`, `PARHAI_STORE_PASSWORD`, `PARHAI_KEY_ALIAS`, `PARHAI_KEY_PASSWORD`. The keystore itself is never committed. The script also runs `bundleRelease`, so `dist/ParhaiAI-v<version>.aab` (Play upload bundle, same upload key) is attached to each release next to the APK.
 
 ## Live backend: Cloudflare Worker (`server-worker/`)
 
@@ -195,6 +202,13 @@ cp .env.example .env      # optional
 npm start                 # http://localhost:4000/api/health
 npm test
 ```
+
+### v0.5.0 endpoint
+| Method | Path | What |
+|---|---|---|
+| POST | `/api/account/delete` | `{ password, confirm: "DELETE" }` with Bearer token (app), or `{ email, password, confirm: "DELETE" }` (website). Deletes the user and all their data. |
+
+`POST /api/ask` now returns `{ refused: true, blocked: "live-exam" }` with a kind EN + Urdu refusal for live-exam cheating, without an AI call and without using quota.
 
 ### v0.4.0 endpoints (Cloudflare Worker)
 | Method | Path | What |
@@ -261,8 +275,9 @@ No secrets are committed — only `.env.example`.
 1. ~~**v0.2** — local persistence, MCQ bank, spaced repetition, real crop, daily counter.~~ ✅
 2. ~~**v0.3** — live AI answers on Cloudflare Workers AI, server quota.~~ ✅
 3. ~~**v0.4** — history sync across phones, study groups with invite codes, answer feedback, change password.~~ ✅
-4. **v0.5** — voice questions, push reminders, Google sign-in.
-5. **v1.0** — Play Store launch in Pakistan (18+), Play Billing for Pro (Rs 299/mo, Rs 2,499/yr, fair use).
+4. ~~**v0.5** — exam-honesty filter, account deletion, crash safety, Play Store prep (AAB).~~ ✅
+5. **v0.6** — voice questions, push reminders, Google sign-in.
+6. **v1.0** — Play Store launch in Pakistan (18+), Play Billing for Pro (Rs 299/mo, Rs 2,499/yr, fair use).
 
 ---
 

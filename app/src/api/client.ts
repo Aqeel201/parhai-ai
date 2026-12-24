@@ -5,7 +5,7 @@ import { buildQuiz, deckById, deckBank } from '@/data/bank';
 import type { Answer, Deck, Lang, Progress, Quiz, Subject, User } from '@/data/types';
 import type { SyncItem } from '@/logic/sync';
 
-export type AskResult = { answer: Answer; remaining?: number; refused?: boolean; fallback?: boolean; limit?: number };
+export type AskResult = { answer: Answer; remaining?: number; refused?: boolean; fallback?: boolean; limit?: number; blocked?: string };
 export type GroupMember = { rank: number; name: string; xp: number; me: boolean };
 export type StudyGroup = { id: string; code: string; name: string; week: string; isOwner: boolean; members: number; max: number; leaderboard: GroupMember[] };
 export type FeedbackInput = { answerId: string; kind: 'up' | 'down' | 'report'; reason?: 'wrong_answer' | 'wrong_steps' | 'unclear' | 'other'; note?: string; question?: string; answer?: string; topic?: string; subject?: string; model?: string };
@@ -27,6 +27,9 @@ async function call<T>(path: string, init?: RequestInit, timeoutMs = 20000): Pro
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new ApiError(body?.error || `HTTP ${res.status}`, res.status, body?.code);
     return body as T;
+  } catch (e: any) {
+    if (e?.name === 'AbortError') throw new ApiError('The answer is taking too long. Please try again.', 0, 'timeout');
+    throw e;
   } finally {
     clearTimeout(timer);
   }
@@ -102,6 +105,9 @@ export const api = {
   createGroup: (name: string) => call<{ group: StudyGroup }>('/api/groups', { method: 'POST', body: JSON.stringify({ name }) }).then((r) => r.group),
   joinGroup: (code: string) => call<{ group: StudyGroup; already?: boolean }>('/api/groups/join', { method: 'POST', body: JSON.stringify({ code }) }),
   leaveGroup: (id: string) => call<{ ok: true }>(`/api/groups/${encodeURIComponent(id)}/leave`, { method: 'POST', body: '{}' }),
+  /** Deletes the account and all its server data (signed in; password + "DELETE" to confirm). */
+  deleteAccount: (password: string) =>
+    call<{ ok: true; deleted: true }>('/api/account/delete', { method: 'POST', body: JSON.stringify({ password, confirm: 'DELETE' }) }, 30000),
   /** Thumbs up/down or "report wrong answer". Never sends name, email or account id. Silent when offline. */
   async feedback(f: FeedbackInput): Promise<boolean> {
     if (isMockMode()) return false;

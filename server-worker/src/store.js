@@ -61,6 +61,21 @@ export function d1Store(db) {
       ).bind(groupId, week).all();
       return (results || []).map((r) => ({ userId: r.user_id, name: r.display_name, xp: Number(r.xp) }));
     },
+    /** Deletes the account and everything tied to it (sync data, weekly XP, group memberships, usage). Feedback has no account id. */
+    async deleteUser(id) {
+      const { results } = await db.prepare('SELECT group_id FROM group_members WHERE user_id = ?1').bind(id).all();
+      const groups = (results || []).map((r) => r.group_id);
+      await db.batch([
+        db.prepare('DELETE FROM user_data WHERE user_id = ?1').bind(id),
+        db.prepare('DELETE FROM user_week WHERE user_id = ?1').bind(id),
+        db.prepare('DELETE FROM group_members WHERE user_id = ?1').bind(id),
+        db.prepare('DELETE FROM usage WHERE k = ?1').bind('u:' + id),
+        db.prepare('DELETE FROM study_groups WHERE owner_id = ?1 AND id NOT IN (SELECT group_id FROM group_members)').bind(id),
+        db.prepare('DELETE FROM users WHERE id = ?1').bind(id),
+      ]);
+      for (const g of groups) if ((await this.memberCount(g)) === 0) await db.prepare('DELETE FROM study_groups WHERE id = ?1').bind(g).run();
+      return { groupsLeft: groups.length };
+    },
     // ---- feedback ----
     async addFeedback(f) {
       await db.prepare(
@@ -107,6 +122,16 @@ export function memoryStore() {
         .map((m) => ({ userId: m.userId, name: m.name, xp: weeks.get(`${m.userId}|${week}`) || 0, at: m.at }))
         .sort((a, b) => b.xp - a.xp || a.at - b.at).map(({ at, ...r }) => r);
     },
+    async deleteUser(id) {
+      const gs = members.filter((m) => m.userId === id).map((m) => m.groupId);
+      for (const g of gs) await this.removeMember(g, id);
+      for (const k of [...data.keys()]) if (k.startsWith(id + '|')) data.delete(k);
+      for (const k of [...weeks.keys()]) if (k.startsWith(id + '|')) weeks.delete(k);
+      for (const k of [...use.keys()]) if (k.startsWith('u:' + id + '|')) use.delete(k);
+      users.delete(id);
+      return { groupsLeft: gs.length };
+    },
+    _has(id) { return users.has(id) || [...data.keys()].some((k) => k.startsWith(id + '|')) || members.some((m) => m.userId === id) || [...weeks.keys()].some((k) => k.startsWith(id + '|')) || [...use.keys()].some((k) => k.startsWith('u:' + id + '|')); },
     async addFeedback(f) { feedback.set(`${f.answerId}|${f.kind}`, { ...f }); },
   };
 }

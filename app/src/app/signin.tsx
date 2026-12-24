@@ -1,7 +1,7 @@
 // 03 Create account / Sign in (18+ age gate with date of birth)
 import { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Screen } from '@/components/Screen';
 import { T } from '@/components/T';
 import { Icon } from '@/components/Icon';
@@ -10,11 +10,13 @@ import { C, F } from '@/theme';
 import { api, ageFromDob, ApiError, isMockMode } from '@/api/client';
 import { hasStudyData } from '@/logic/sync';
 import { useSession } from '@/store/session';
+import { friendlyError } from '@/logic/errors';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export default function SignIn() {
   const session = useSession();
+  const params = useLocalSearchParams<{ deleted?: string }>();
   const { signIn } = session;
   // v0.2 users kept everything on the phone (no server account). If their login finds no account,
   // offer to create one from the details and study data already saved here.
@@ -57,7 +59,7 @@ export default function SignIn() {
       router.replace(mode === 'signup' ? '/setup' : '/home');
     } catch (e) {
       if (e instanceof ApiError && e.code === 'no_account' && mode === 'login') setNoAccount(true);
-      setErr(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
+      setErr(friendlyError(e).message);
     } finally { setBusy(false); }
   };
   /** One tap: create the account with the saved name + date of birth and upload this phone's progress. */
@@ -111,6 +113,7 @@ export default function SignIn() {
               </Pressable>
             </>
           )}
+          {params.deleted ? <T testID="deleted-note" s={13} w={700} c={C.mint} style={{ marginTop: 10 }}>Your account and data have been deleted. You can create a new account any time.</T> : null}
           {err ? <T testID="error" s={13} w={600} c={C.coral} style={{ marginTop: 10 }}>{err}</T> : null}
           {noAccount && mode === 'login' ? (
             <View testID="migrate-card" style={{ marginTop: 12, padding: 14, borderRadius: 16, backgroundColor: C.p50, borderWidth: 1.5, borderColor: C.p100 }}>

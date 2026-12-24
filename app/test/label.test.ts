@@ -15,3 +15,10 @@ describe('answer source label', () => {
     expect(answerSource({ provider: 'mock' }, true)).toBe('demo');
   });
 });
+describe('refusals from the live-exam filter', () => {
+  it('are neither AI nor sample answers', () => {
+    expect(answerSource({ provider: 'guard', ai: false, refused: true }, false)).toBe('refused');
+    expect(answerSource({ provider: 'guard', ai: false }, true)).toBe('refused');
+    expect(answerSource({ provider: 'cloudflare-workers-ai', ai: true, refused: true }, false)).toBe('ai');
+  });
+});

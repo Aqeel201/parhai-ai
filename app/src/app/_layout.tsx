@@ -6,6 +6,12 @@ import { NotoNastaliqUrdu_400Regular, NotoNastaliqUrdu_700Bold } from '@expo-goo
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionProvider, useSession } from '@/store/session';
 import { C } from '@/theme';
+import { AppErrorBoundary, CrashScreen } from '@/components/CrashScreen';
+
+/** expo-router shows this instead of a crashed screen (Try again re-renders it). */
+export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
+  return <CrashScreen error={error} retry={() => { retry().catch(() => {}); }} />;
+}
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -32,9 +38,11 @@ function Root() {
 export default function Layout() {
   return (
     <SafeAreaProvider>
-      <SessionProvider>
-        <Root />
-      </SessionProvider>
+      <AppErrorBoundary>
+        <SessionProvider>
+          <Root />
+        </SessionProvider>
+      </AppErrorBoundary>
     </SafeAreaProvider>
   );
 }

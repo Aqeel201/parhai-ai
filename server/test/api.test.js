@@ -111,3 +111,19 @@ describe('ask', () => {
     expect((await request(strict).post('/api/ask').send({ text: 'hello' })).status).toBe(502);
   });
 });
+
+describe('live-exam cheating filter (Express)', () => {
+  it('refuses without calling the AI provider', async () => {
+    let called = false;
+    const spy = { name: 'spy', ask: async (x) => { called = true; return mockProvider.ask(x); } };
+    const a = createApp({ store: memoryStore(), provider: spy, jwtSecret: 't', rateLimitPerMin: 1000 });
+    const r = await request(a).post('/api/ask').send({ text: 'paper chal raha hai jaldi batao' });
+    expect(r.status).toBe(200);
+    expect(r.body.refused).toBe(true);
+    expect(r.body.answer.refused).toBe(true);
+    expect(called).toBe(false);
+    const n = await request(a).post('/api/ask').send({ text: 'How should I prepare for my exam next week?' });
+    expect(n.body.refused).toBeUndefined();
+    expect(called).toBe(true);
+  });
+});
